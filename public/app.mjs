@@ -1,12 +1,16 @@
 import { setupDocuments } from './documents.mjs';
 import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
+import { setupBoard } from './board.mjs';
+import { showDrawing, validDrawingSet } from './drawings.mjs';
+import { lessonSections, splitLesson } from './lesson-sections.mjs';
 
 const el = (id) => document.getElementById(id);
 const role = document.body.dataset.role;
 let lessons = [];
 let selected = null;
 let session = null;
+let lessonDrawings = {};
 
 async function api(path, data, timeout) {
   const options = data === undefined ? {} : {
@@ -45,7 +49,7 @@ function status(message = '', kind = 'success') {
   errorAnnouncement.textContent = '';
   if (!message) return;
 
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
   const container = dialog || document.body;
   if (notification.parentElement !== container) container.append(notification);
   notification.dataset.kind = kind;
@@ -153,7 +157,7 @@ async function loadLessons() {
   renderCatalog();
   const current = lessons.find(lesson => lesson.id === selected?.id);
   if (current) {
-    selected = current;
+    selected = { ...current, ...(selected.content === current.content ? { formatted: selected.formatted, drawings: selected.drawings } : {}) };
     renderLesson();
   } else {
     selected = null;
@@ -191,27 +195,35 @@ function renderCatalog() {
   }));
   if (!filtered.length) el('lessons').append(node('p', 'Không tìm thấy bài học phù hợp.', 'muted'));
 }
-function selectLesson(lesson) {
+async function selectLesson(lesson) {
   selected = lesson;
   el('tutor').reset();
   el('answer').textContent = '';
   const exercise = classroom.lesson(lesson);
+  const details = api('lessons/' + encodeURIComponent(lesson.id));
   renderLesson();
   el('lesson-title').focus();
-  return exercise;
+  const [detail] = await Promise.all([details, exercise]);
+  if (selected !== lesson) return;
+  selected = { ...lesson, ...detail };
+  renderLesson();
 }
 function renderLesson() {
   el('lesson-title').textContent = selected.title;
-  renderLessonContent(el('lesson-content'), selected.content);
+  renderLessonContent(el('lesson-content'), selected.content, selected.drawings, selected.formatted);
   el('complete').hidden = Boolean(selected.completed_at);
 }
-function renderLessonContent(target, content) {
-  const headings = new Set(['Mục tiêu', 'Lời giảng', 'Lý thuyết', 'Ví dụ có lời giải', 'Vận dụng', 'Ghi nhớ']);
-  target.replaceChildren(...content.split(/\r?\n(?:\r?\n)+/).map(block => {
-    const [title, ...lines] = block.split(/\r?\n/);
+function renderLessonContent(target, content, drawings = {}, formatted = {}) {
+  const renderedFigures = new Set();
+  const markup = (tag, text) => {
+    const item = node(tag, text);
+    if (Object.hasOwn(formatted, text)) item.innerHTML = formatted[text];
+    return item;
+  };
+  target.replaceChildren(...splitLesson(content).map(([title, ...lines]) => {
     const section = node(title === 'Lời giảng' ? 'details' : 'section', '', 'lesson-block');
-    if (!headings.has(title)) {
-      section.append(node('p', block));
+    if (!Object.hasOwn(lessonSections, title)) {
+      for (const line of [title, ...lines]) if (line) section.append(markup('p', line));
       return section;
     }
     section.append(node(title === 'Lời giảng' ? 'summary' : 'h3', title));
@@ -219,10 +231,9 @@ function renderLessonContent(target, content) {
       const script = node('p', lines.join('\n'));
       script.dataset.narration = '';
       section.append(script);
-      return section;
     }
     let list;
-    for (const line of lines) {
+    for (const line of title === 'Lời giảng' ? [] : lines) {
       const illustration = line.match(/^\[Hình: (\d{1,2}(?:-van-dung)?)\] (.+)$/);
       const bullet = line.match(/^(-|\d+\.) (.+)$/);
       if (bullet) {
@@ -231,7 +242,7 @@ function renderLessonContent(target, content) {
           list = node(tag);
           section.append(list);
         }
-        list.append(node('li', bullet[2]));
+        list.append(markup('li', bullet[2]));
         continue;
       }
       list = null;
@@ -244,8 +255,14 @@ function renderLessonContent(target, content) {
         figure.append(img, node('figcaption', illustration[2]));
         section.append(figure);
       } else if (line.startsWith('• ')) {
-        section.append(node('h4', line.slice(2)));
-      } else if (line) section.append(node('p', line));
+        section.append(markup('h4', line.slice(2)));
+      } else if (line) section.append(markup('p', line));
+    }
+    if (Object.hasOwn(drawings, title) && !renderedFigures.has(title)) {
+      const figure = node('figure');
+      showDrawing(figure, drawings[title]);
+      section.append(figure);
+      renderedFigures.add(title);
     }
     return section;
   }));
@@ -291,6 +308,8 @@ function editLesson(lesson, focus = false) {
   el('shared-lesson-notice').hidden = !lesson?.id || Boolean(lesson.teacher_id);
   for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   form.elements.published.checked = Boolean(lesson?.published);
+  lessonDrawings = { ...lesson?.drawings };
+  updateLessonDrawing();
   el('new-lesson').hidden = false;
   if (focus) form.elements.title.focus();
 }
@@ -302,6 +321,7 @@ function saveLessonDraft() {
   if (!session) return;
   const form = el('lesson-form');
   const data = Object.fromEntries(new FormData(form));
+  data.drawings = lessonDrawings;
   data.published = form.elements.published.checked;
   try { sessionStorage.setItem(lessonDraftKey(), JSON.stringify(data)); } catch {}
 }
@@ -317,7 +337,8 @@ function restoreLessonDraft() {
   if (data.id && !source) return;
   editLesson({ ...data, teacher_id: source?.teacher_id });
 }
-const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record,
+const board = role === 'admin' ? null : setupBoard(el);
+const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board,
   refreshDocuments: () => documents.load() };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
@@ -353,28 +374,82 @@ el('logout').addEventListener('click', queued(el('logout'), async () => {
   el('login-form').querySelector('input').focus();
 }));
 if (role === 'teacher') {
-  el('lesson-form').addEventListener('input', saveLessonDraft);
+  const form = el('lesson-form');
+  const content = form.elements.content;
+  const select = el('lesson-drawing-section');
+  for (const heading of Object.keys(lessonSections)) select.add(new Option(heading, heading));
+  select.value = 'Lý thuyết';
+  updateLessonDrawing();
+  select.onchange = updateLessonDrawing;
+  form.addEventListener('input', () => { el('lesson-preview').hidden = true; saveLessonDraft(); });
+  function addSections(headings) {
+    const existing = new Set(splitLesson(content.value).map(([heading]) => heading));
+    const additions = headings.filter(heading => !existing.has(heading));
+    const updated = [content.value.trimEnd(), ...additions].filter(Boolean).join('\n\n');
+    if (updated.length + (additions.length ? 1 : 0) > content.maxLength) return false;
+    content.value = updated + (additions.length ? '\n' : '');
+    return true;
+  }
   for (const item of document.querySelectorAll('[data-lesson-block]')) item.onclick = () => {
-    const content = el('lesson-form').elements.content;
     const heading = item.dataset.lessonBlock;
-    const addition = (content.value.trim() ? '\n\n' : '') + heading + '\n';
-    if (content.value.length + addition.length > content.maxLength) return;
-    content.value += addition;
+    if (!addSections([heading])) return status('Nội dung đã đạt giới hạn.', 'error');
+    select.value = heading;
+    updateLessonDrawing();
+    const index = content.value.search(new RegExp('^' + heading + '$', 'm')) + heading.length + 1;
     content.focus();
-    content.setSelectionRange(content.value.length, content.value.length);
-    saveLessonDraft();
+    content.setSelectionRange(index, index);
+    content.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  el('lesson-template').onclick = () => {
+    if (!addSections(Object.keys(lessonSections))) return status('Nội dung đã đạt giới hạn.', 'error');
+    content.focus();
+    content.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  for (const item of document.querySelectorAll('[data-lesson-math]')) item.onclick = () => {
+    const { selectionStart, selectionEnd } = content;
+    const snippet = item.dataset.lessonMath;
+    if (content.value.length - (selectionEnd - selectionStart) + snippet.length > content.maxLength) return;
+    content.setRangeText(snippet, selectionStart, selectionEnd, 'end');
+    content.focus();
+    content.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  el('draw-lesson').onclick = () => {
+    const heading = select.value;
+    board.openDrawing(lessonDrawings[heading], drawing => {
+      const drawings = { ...lessonDrawings };
+      if (drawing.length) drawings[heading] = drawing;
+      else delete drawings[heading];
+      if (!validDrawingSet(drawings, Object.keys(lessonSections)) || (drawing.length && !addSections([heading]))) {
+        status('Bài giảng đã đạt giới hạn. Hãy rút gọn nội dung hoặc hình vẽ.', 'error');
+        return false;
+      }
+      lessonDrawings = drawings;
+      updateLessonDrawing();
+      el('lesson-preview').hidden = true;
+      saveLessonDraft();
+    });
+  };
+  function drawingsForContent() {
+    const headings = new Set(splitLesson(content.value).map(([heading]) => heading));
+    return Object.fromEntries(Object.entries(lessonDrawings).filter(([heading]) => headings.has(heading)));
+  }
   el('manage-lesson-search').addEventListener('input', renderManagedLessons);
-  el('preview-lesson').onclick = () => {
-    const form = el('lesson-form');
+  el('preview-lesson').onclick = queued(el('preview-lesson'), async () => {
     if (!form.reportValidity()) return;
-    el('preview-title').textContent = form.elements.title.value;
-    renderLessonContent(el('preview-content'), form.elements.content.value);
+    const source = content.value;
+    const title = form.elements.title.value;
+    const current = session;
+    const figures = lessonDrawings;
+    const { formatted } = await api('teacher/lessons/preview', { content: source });
+    if (session !== current || content.value !== source || lessonDrawings !== figures || title !== form.elements.title.value) return;
+    el('preview-title').textContent = title;
+    renderLessonContent(el('preview-content'), source, drawingsForContent(), formatted);
     el('lesson-preview').hidden = false;
     el('lesson-preview').scrollIntoView({ block: 'nearest' });
-  };
+  });
   onSubmit('lesson-form', async (data, form) => {
-    await api('teacher/lessons', { ...data, revision: data.revision === '' ? null : Number(data.revision), published: form.elements.published.checked });
+    await api('teacher/lessons', { ...data, drawings: drawingsForContent(),
+      revision: data.revision === '' ? null : Number(data.revision), published: form.elements.published.checked });
     clearLessonDraft();
     editLesson();
     await loadManagedLessons();
@@ -410,6 +485,11 @@ if (role === 'teacher') {
       throw error;
     }
   });
+}
+function updateLessonDrawing() {
+  const heading = el('lesson-drawing-section').value;
+  el('lesson-section-help').textContent = lessonSections[heading] ?? '';
+  showDrawing(el('lesson-drawing-preview'), lessonDrawings[heading]);
 }
 function showRegistration(visible) {
   const registration = el('register-form');

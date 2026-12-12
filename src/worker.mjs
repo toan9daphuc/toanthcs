@@ -2,6 +2,9 @@ import { documentRoutes } from './documents.mjs';
 import { assessmentRoutes } from './assessment.mjs';
 import { syncExam } from './exam-bank.mjs';
 import { renderPaper } from './papers.mjs';
+import { validDrawingSet } from '../public/drawings.mjs';
+import { lessonSections } from '../public/lesson-sections.mjs';
+import { mathHtml } from './math.mjs';
 
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
@@ -241,12 +244,19 @@ async function content(db, path, method, data, teacher = null) {
   }
   if (path === '/api/admin/lessons' && method === 'GET') {
     const {results} = await db.prepare('SELECT * FROM lessons WHERE deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) ORDER BY position IS NULL, position, rowid').bind(teacher, teacher).all();
-    return json(results);
+    return json(results.map(lesson => ({ ...lesson, drawings: JSON.parse(lesson.drawings) })));
+  }
+  if (path === '/api/admin/lessons/preview' && method === 'POST' && teacher) {
+    return json({ formatted: lessonMarkup(field(data, 'content', 1, 18000)) });
   }
   if (path === '/api/admin/lessons' && method === 'POST') {
     const title = field(data, 'title', 1, 150);
     const topic = field(data, 'topic', 1, 100);
     const content = field(data, 'content', 1, 18000);
+    if (data.drawings !== undefined && !validDrawingSet(data.drawings, Object.keys(lessonSections))) {
+      fail(400, 'Hình minh họa không hợp lệ hoặc bài đã vượt quá dung lượng hình.');
+    }
+    const drawings = data.drawings === undefined ? null : JSON.stringify(data.drawings);
     if (typeof data.published !== 'boolean') fail(400, 'Trạng thái bài học không hợp lệ.');
     const hasMetadata = ['volume', 'position', 'label'].some(key => Object.hasOwn(data, key));
     const volume = data.volume === '' || data.volume === undefined ? null : Number(data.volume);
@@ -262,10 +272,10 @@ async function content(db, path, method, data, teacher = null) {
       const revision = data.revision ?? null;
       if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) fail(400, 'Phiên bản bài giảng không hợp lệ.');
       const result = hasMetadata
-        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1, volume = ?, position = ?, label = ? WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
-          .bind(...values, volume, position, label, id, teacher, teacher, revision, revision).run()
-        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1 WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
-          .bind(...values, id, teacher, teacher, revision, revision).run();
+        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1, drawings = COALESCE(?, drawings), volume = ?, position = ?, label = ? WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
+          .bind(...values, drawings, volume, position, label, id, teacher, teacher, revision, revision).run()
+        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1, drawings = COALESCE(?, drawings) WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
+          .bind(...values, drawings, id, teacher, teacher, revision, revision).run();
       if (!result.meta.changes) {
         const lesson = await db.prepare('SELECT revision FROM lessons WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?)')
           .bind(id, teacher, teacher).first();
@@ -274,11 +284,18 @@ async function content(db, path, method, data, teacher = null) {
       }
       return json({ ok: true });
     }
-    await db.prepare('INSERT INTO lessons (title, topic, content, published, volume, position, label, id, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(...values, volume, position, label, crypto.randomUUID(), teacher).run();
+    await db.prepare('INSERT INTO lessons (title, topic, content, published, volume, position, label, id, teacher_id, drawings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(...values, volume, position, label, crypto.randomUUID(), teacher, drawings ?? '{}').run();
     return json({ ok: true }, 201);
   }
   fail(404, 'Không tìm thấy chức năng.');
+}
+function lessonMarkup(content) {
+  const lines = new Set(content.split(/\r?\n/).map(line => line.replace(/^(?:[-•]|\d+\.) /, '')));
+  return Object.fromEntries([...lines].flatMap(line => {
+    const html = mathHtml(line);
+    return html.includes('<math') ? [[line, html]] : [];
+  }));
 }
 async function askTutor(db, env, studentId, data) {
   if (!env.OPENAI_API_KEY) fail(503, 'Giáo viên AI chưa được bật.');
@@ -315,8 +332,8 @@ async function api(request, env, path) {
     return json({ ok: true });
   }
   const binaryUpload = path === '/api/teacher/documents/generate';
-  const examAnswers = path === '/api/exams/submit' || path === '/api/exams/draft';
-  const data = method === 'POST' && !binaryUpload ? await body(request, false, examAnswers ? 350000 : undefined) : {};
+  const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
+  const data = method === 'POST' && !binaryUpload ? await body(request, false, expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');
@@ -365,6 +382,13 @@ async function api(request, env, path) {
       FROM lessons l LEFT JOIN progress p ON p.lesson_id = l.id AND p.student_id = ?
       WHERE l.published = 1 ORDER BY l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
     return json(results);
+  }
+  const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})$/);
+  if (lessonDetail && method === 'GET') {
+    const lesson = await db.prepare('SELECT content, drawings FROM lessons WHERE id = ? AND published = 1 AND deleted_at IS NULL')
+      .bind(lessonDetail[1]).first();
+    if (!lesson) fail(404, 'Không tìm thấy bài học.');
+    return json({ content: lesson.content, drawings: JSON.parse(lesson.drawings), formatted: lessonMarkup(lesson.content) });
   }
   if (path === '/api/progress' && method === 'POST') {
     const id = field(data, 'lesson_id', 1, 64);

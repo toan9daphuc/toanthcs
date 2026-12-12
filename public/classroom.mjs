@@ -1,4 +1,19 @@
-import { setupBoard } from './board.mjs';
+import { showDrawing, validDrawingSet } from './drawings.mjs';
+
+const pointsFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const displayPoints = value => pointsFormat.format(value);
+
+function richText(node, tag, plain, html, className = 'bank-question') {
+  const item = node(tag, plain, className);
+  if (html) item.innerHTML = html;
+  return item;
+}
+
+function drawingPreview(node, drawing) {
+  const preview = node('div');
+  showDrawing(preview, drawing);
+  return preview;
+}
 
 function paperLink(node, title, id, section) {
   const link = node('a', title, 'quiet paper-link');
@@ -9,12 +24,12 @@ function paperLink(node, title, id, section) {
 }
 
 function examResult(result) {
-  if (result.score != null) return result.score + '/10 điểm';
+  if (result.score != null) return displayPoints(result.score) + '/10 điểm';
   const objectiveMax = Math.round((10 - result.essay_max) * 100) / 100;
-  return (objectiveMax > 0 ? result.auto_score + '/' + objectiveMax + ' điểm tự động · ' : '') + 'Chờ chấm tự luận';
+  return (objectiveMax > 0 ? displayPoints(result.auto_score) + '/' + displayPoints(objectiveMax) + ' điểm tự động · ' : '') + 'Chờ chấm tự luận';
 }
 
-export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments }) {
+export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board }) {
   let generation = 0;
 
   if (document.body.dataset.role === 'teacher') {
@@ -24,6 +39,8 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     let questions = [];
     let exams = [];
     let results = [];
+    let bankDrawing = [];
+    let examDrawings = {};
     const picker = el('exam-question-list');
     const picked = () => [...picker.querySelectorAll('input:checked')].map(input => input.value);
 
@@ -41,11 +58,14 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         item.hidden = !input.checked && !searchText(item.dataset.search).includes(query);
         item.querySelector('.actions').hidden = !input.checked;
       }
-      const choice = ids.filter(id => questions.find(q => q.id === id)?.choices.length).length;
-      const short = ids.length - choice;
-      const split = choice && short ? ' · 4 điểm trắc nghiệm + 6 điểm trả lời ngắn'
+      const chosen = ids.map(id => questions.find(question => question.id === id)).filter(Boolean);
+      const choice = chosen.filter(question => question.choices.length).length;
+      const essay = chosen.filter(question => question.essay).length;
+      const short = chosen.length - choice - essay;
+      const split = essay && (choice || short) ? ' · 4 điểm phần chấm tự động + 6 điểm tự luận'
+        : choice && short ? ' · 4 điểm trắc nghiệm + 6 điểm trả lời ngắn'
         : ids.length ? ' · 10 điểm, chia đều' : '';
-      el('exam-summary').textContent = choice + ' câu trắc nghiệm · ' + short + ' câu trả lời ngắn' + split;
+      el('exam-summary').textContent = choice + ' câu trắc nghiệm · ' + short + ' câu trả lời ngắn · ' + essay + ' câu tự luận' + split;
       el('exam-preview').hidden = true;
     }
 
@@ -68,6 +88,8 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       for (let i = 0; i < 4; i++) form.elements['choice' + i].value = question?.choices[i] ?? '';
       form.elements.active.checked = question ? Boolean(question.active) : true;
       form.elements.practice.checked = Boolean(question?.practice);
+      bankDrawing = question?.drawing ?? [];
+      showDrawing(el('bank-drawing-preview'), bankDrawing);
       updateQuestionType();
     }
 
@@ -91,10 +113,11 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       el('exam-search').value = '';
       for (const key of ['id', 'title', 'minutes']) if (exam) examForm.elements[key].value = exam[key];
       examForm.elements.published.checked = Boolean(exam?.published);
+      examDrawings = { ...exam?.drawings };
       const selected = exam?.question_ids || [];
       const ordered = [...selected.map(id => questions.find(q => q.id === id)).filter(Boolean),
         ...questions.filter(q => !selected.includes(q.id))];
-      picker.replaceChildren(...ordered.filter(q => (!q.practice && !q.essay && q.active) || selected.includes(q.id))
+      picker.replaceChildren(...ordered.filter(q => (!q.practice && q.active) || selected.includes(q.id))
         .map(q => {
           const label = node('label', '', 'check');
           const item = node('div', '', 'exam-picker-row');
@@ -104,24 +127,40 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
           input.name = 'question_ids';
           input.value = q.id;
           input.checked = selected.includes(q.id);
-          label.append(input, node('span', q.prompt + (q.active && !q.practice ? '' : ' (không khả dụng)')));
+          const prompt = richText(node, 'span', q.prompt, q.prompt_html);
+          if (!q.active || q.practice) prompt.append(' (không khả dụng)');
+          label.append(input, prompt);
           const controls = node('div', '', 'actions');
           const up = button('↑', () => move(item, -1));
           const down = button('↓', () => move(item, 1));
           up.setAttribute('aria-label', 'Đưa câu lên');
           down.setAttribute('aria-label', 'Đưa câu xuống');
-          controls.append(up, down);
-          item.append(label, controls);
+          const preview = drawingPreview(node, examDrawings[q.id] ?? q.drawing);
+          const draw = button('Vẽ hình', () => board.openDrawing(examDrawings[q.id] ?? q.drawing, drawing => {
+            const drawings = { ...examDrawings, [q.id]: drawing };
+            if (!validDrawingSet(drawings, pickerIds())) {
+              status('Đề đã vượt quá dung lượng hình. Hãy xóa bớt nét vẽ.', 'error');
+              return false;
+            }
+            examDrawings = drawings;
+            showDrawing(preview, drawing);
+            el('exam-preview').hidden = true;
+          }));
+          controls.append(up, down, draw);
+          const question = node('div');
+          question.append(label, preview);
+          item.append(question, controls);
           return item;
         }));
       updatePicker();
-
     }
 
-    function row(title, description, action) {
+    const pickerIds = () => [...picker.querySelectorAll('input')].map(input => input.value);
+
+    function row(title, description, action, html) {
       const item = node('li');
       const info = node('div');
-      info.append(node('strong', title), node('small', description));
+      info.append(richText(node, 'strong', title, html), node('small', description));
       item.append(info);
       if (action) item.append(action);
       return item;
@@ -146,7 +185,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
           await load();
         }));
         return row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') +
-          (q.essay ? ' · Tự luận' : '') + (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls);
+          (q.essay ? ' · Tự luận' : '') + (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls, q.prompt_html);
       }));
       if (!rows.length) el('question-records').append(node('li', 'Không tìm thấy câu hỏi.'));
     }
@@ -174,27 +213,47 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       el('essay-grading-title').textContent = data.name + ' · ' + data.title;
       el('essay-grading-work').replaceChildren(...data.essays.map(essay => {
         const part = node('section', '', 'quiz-question');
-        part.append(node('h3', essay.label), node('p', essay.prompt, 'bank-question'),
-          node('h4', 'Bài làm của học sinh'), node('p', essay.answer || 'Bỏ trống', 'bank-question'),
-          node('h4', 'Hướng dẫn chấm'), node('p', essay.explanation, 'bank-question'));
+        part.dataset.questionId = essay.id;
+        const points = node('input');
+        points.type = 'number';
+        points.name = 'points';
+        points.min = '0';
+        points.max = essay.max;
+        points.step = '0.01';
+        points.required = true;
+        points.value = essay.review?.points ?? '';
+        const pointsLabel = node('label', 'Điểm câu này / ' + displayPoints(essay.max));
+        pointsLabel.append(points);
+        const feedback = node('textarea');
+        feedback.name = 'feedback';
+        feedback.rows = 3;
+        feedback.maxLength = 2500;
+        feedback.value = essay.review?.feedback ?? '';
+        const feedbackLabel = node('label', 'Nhận xét và lời giải gửi học sinh');
+        feedbackLabel.append(feedback);
+        part.append(node('h3', essay.label), richText(node, 'p', '', essay.prompt_html), drawingPreview(node, essay.drawing),
+          node('h4', 'Bài làm của học sinh'), node('p', essay.answer || (essay.answer_drawing?.length ? 'Chỉ nộp hình vẽ' : 'Bỏ trống'), 'bank-question'),
+          drawingPreview(node, essay.answer_drawing), node('h4', 'Hướng dẫn chấm'), richText(node, 'p', '', essay.explanation_html),
+          pointsLabel, feedbackLabel);
         return part;
       }));
-      el('essay-grading-summary').textContent = 'Điểm tự động: ' + data.auto_score + ' · Tự luận tối đa: ' + data.essay_max;
-      gradingForm.elements.points.max = data.essay_max;
-      gradingForm.elements.points.value = data.score == null ? '' : (data.score - data.auto_score).toFixed(2);
+      el('essay-grading-summary').textContent = 'Điểm tự động ' + displayPoints(data.auto_score) + ' · Tự luận tối đa ' + displayPoints(data.essay_max) +
+        (data.score == null ? '' : ' · Tổng điểm đã lưu ' + displayPoints(data.score));
       gradingDialog.showModal();
     }
     el('close-essay-grading').onclick = () => gradingDialog.close();
-    onSubmit('essay-grading-form', async ({ points }) => {
+    onSubmit('essay-grading-form', async () => {
       const current = generation;
       const review = grading;
-      const { score } = await api('teacher/results/attempts/' + review.id, { points: Number(points), previous_score: review.score });
+      const reviews = [...gradingForm.querySelectorAll('[data-question-id]')].map(part => ({ id: part.dataset.questionId,
+        points: part.querySelector('[name="points"]').valueAsNumber, feedback: part.querySelector('[name="feedback"]').value }));
+      const { score } = await api('teacher/results/attempts/' + review.id, { reviews, revision: review.revision });
       if (current !== generation) return;
       const result = results.find(entry => entry.id === review.id);
       if (result) result.score = score;
       if (gradingDialog.open && grading === review) gradingDialog.close();
       renderResults();
-      status('Đã lưu điểm: ' + score + '/10.');
+      status('Đã lưu điểm và lời giải · ' + displayPoints(score) + '/10.');
     });
 
     async function load() {
@@ -203,7 +262,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       if (current !== generation) return;
       const ongoing = {
         id: examForm.elements.id.value, title: examForm.elements.title.value, minutes: examForm.elements.minutes.value,
-        question_ids: picked(), published: examForm.elements.published.checked
+        question_ids: picked(), published: examForm.elements.published.checked, drawings: examDrawings
       };
       [questions, exams, results] = result;
       renderBank();
@@ -272,6 +331,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
           return row(exam.title, 'Bản soạn gốc không còn trong Tài liệu đã soạn', controls);
         }
         if (exam.teacher_id) controls.append(button('Sửa', () => open(exam)));
+        if (exam.teacher_id && exam.question_ids.length) controls.append(paperLink(node, 'Đề', exam.id, 'exam'), paperLink(node, 'Đáp án', exam.id, 'key'));
         controls.append(button('Nhân bản', () => open({ ...exam, id: '', published: false })));
         if (remove) controls.append(remove);
         return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
@@ -318,11 +378,12 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       const list = node('ol');
       for (const id of picked()) {
         const question = questions.find(q => q.id === id);
-        const item = node('li', question.prompt);
+        const item = node('li');
+        item.append(richText(node, 'span', question.prompt, question.prompt_html), drawingPreview(node, examDrawings[id] ?? question.drawing));
         if (question.choices.length) {
           const options = node('ol');
           options.type = 'A';
-          options.append(...question.choices.map(choice => node('li', choice)));
+          options.append(...question.choices.map((choice, index) => richText(node, 'li', choice, question.choices_html?.[index])));
           item.append(options);
         }
         list.append(item);
@@ -333,10 +394,19 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       preview.scrollIntoView({ block: 'nearest' });
     };
     form.elements.type.addEventListener('change', updateQuestionType);
+    el('draw-bank-question').onclick = () => board.openDrawing(bankDrawing, drawing => {
+      bankDrawing = drawing;
+      showDrawing(el('bank-drawing-preview'), bankDrawing);
+    });
     el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
+    el('new-exam').onclick = () => {
+      editExam();
+      examEditor.showModal();
+      examForm.elements.title.focus();
+    };
     el('close-exam-editor').onclick = () => examEditor.close();
     onSubmit('question-form', async data => {
-      await api('teacher/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, ...(data.choice3?.trim() ? [data.choice3] : [])],
+      await api('teacher/questions', { ...data, drawing: bankDrawing, choices: [data.choice0, data.choice1, data.choice2, ...(data.choice3?.trim() ? [data.choice3] : [])],
         correct: Number(data.correct), level: Number(data.level), active: form.elements.active.checked,
         practice: form.elements.practice.checked });
       editQuestion();
@@ -344,8 +414,10 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       status('Đã lưu câu hỏi.');
     });
     onSubmit('exam-form', async data => {
+      const ids = picked();
+      const drawings = Object.fromEntries(Object.entries(examDrawings).filter(([id]) => ids.includes(id)));
       await api('teacher/exams', { ...data, minutes: Number(data.minutes), published: examForm.elements.published.checked,
-        question_ids: new FormData(examForm).getAll('question_ids') });
+        question_ids: ids, drawings });
       if (examEditor.open) examEditor.close();
       editExam();
       await load();
@@ -353,6 +425,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     });
     return { load, loadExamBank, loadResults, reset() {
       generation++;
+      board.reset();
       questions = [];
       exams = [];
       results = [];
@@ -368,7 +441,6 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     } };
   }
 
-  const board = setupBoard(el);
   let attempt = null;
   let examForm = null;
   let timer = null;
@@ -383,8 +455,9 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       .map(([id, value]) => [id, ['text', 'textarea'].includes(form.elements[id].type) ? value.trim() : Number(value)]));
   }
 
-  function quiz(questions, draft = {}) {
+  function quiz(questions, draft = {}, exam = null) {
     const form = node('form');
+    const essayIds = exam ? questions.filter(question => question.essay).map(question => question.id) : [];
     questions.forEach((question, index) => {
       const fieldset = node('fieldset', '', 'quiz-question');
       const legend = node('legend', (question.label || 'Câu ' + (index + 1)) + '. ');
@@ -392,6 +465,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       if (question.prompt_html) prompt.innerHTML = question.prompt_html;
       legend.append(prompt);
       fieldset.append(legend);
+      if (question.drawing?.length) fieldset.append(drawingPreview(node, question.drawing));
       if (question.choices.length) {
         question.choices.forEach((choice, choiceIndex) => {
           const label = node('label', '', 'check quiz-option');
@@ -418,6 +492,27 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         input.value = draft[question.id] ?? '';
         label.append(input);
         fieldset.append(label);
+      }
+      if (exam && question.essay) {
+        const image = drawingPreview(node, exam.drawings[question.id]);
+        const draw = button(exam.drawings[question.id]?.length ? 'Sửa hình bài làm' : 'Vẽ hình vào bài làm', () => {
+          board.openDrawing(exam.drawings[question.id], drawing => {
+            if (attempt !== exam || exam.submitting) return;
+            const drawings = { ...exam.drawings };
+            if (drawing.length) drawings[question.id] = drawing;
+            else delete drawings[question.id];
+            if (!validDrawingSet(drawings, essayIds)) {
+              status('Bài làm đã vượt quá dung lượng hình. Hãy xóa bớt nét vẽ.', 'error');
+              return false;
+            }
+            exam.drawings = drawings;
+            draw.textContent = drawing.length ? 'Sửa hình bài làm' : 'Vẽ hình vào bài làm';
+            showDrawing(image, drawing);
+            form.dispatchEvent(new Event('input', { bubbles: true }));
+            saveDraft().catch(error => status(error.message, 'error'));
+          });
+        });
+        fieldset.append(draw, image);
       }
       if (question.hint) {
         const hint = node('details');
@@ -481,10 +576,11 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     if (!attempt || !examForm) return saving;
     const id = attempt.id;
     const data = answers(examForm);
+    const drawings = attempt.drawings;
     const current = generation;
     saving = saving.catch(() => {}).then(() => {
       if (current !== generation || attempt?.id !== id) return;
-      return api('exams/draft', { id, answers: data });
+      return api('exams/draft', { id, answers: data, drawings });
     });
     return saving;
   }
@@ -494,10 +590,11 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     if (!active || active.submitting) return;
     active.submitting = true;
     const data = answers(examForm);
+    board.close();
     clearInterval(timer);
     clearTimeout(draftTimer);
     try {
-      const result = await api('exams/submit', { id: active.id, answers: data });
+      const result = await api('exams/submit', { id: active.id, answers: data, drawings: active.drawings });
       if (attempt !== active) return;
       attempt = null;
       examForm = null;
@@ -517,7 +614,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     const answered = node('p', '', 'muted');
     const remaining = performance.now() + (data.deadline - data.serverTime) * 1000;
     const sorted = data.paper ? data.questions : [...data.questions.filter(q => q.choices.length), ...data.questions.filter(q => !q.choices.length)];
-    const form = quiz(sorted, data.draft);
+    const form = quiz(sorted, data.draft, data);
     if (!data.paper && sorted.some(q => q.choices.length)) form.prepend(node('h3', 'Phần I · Trắc nghiệm'));
     const shortIndex = sorted.findIndex(q => !q.choices.length);
     if (!data.paper && shortIndex >= 0) form.querySelectorAll('fieldset')[shortIndex].before(node('h3',
@@ -529,7 +626,8 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     form.append(submit);
     form.addEventListener('submit', queued(submit, submitExam));
     function updateAnswered() {
-      answered.textContent = 'Đã trả lời ' + Object.keys(answers(form)).length + '/' + sorted.length + ' câu';
+      const answeredIds = new Set([...Object.keys(answers(form)), ...Object.keys(data.drawings)]);
+      answered.textContent = 'Đã trả lời ' + answeredIds.size + '/' + sorted.length + ' câu';
     }
     updateAnswered();
     form.addEventListener('input', () => {
@@ -537,9 +635,14 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => saveDraft().catch(error => status(error.message, 'error')), 350);
     });
-    work.replaceChildren(node('h3', data.title), clock, answered,
-      button('Về danh sách đề', () => { work.hidden = true; el('exam-list').hidden = false; saveDraft().catch(error => status(error.message, 'error')); }),
-      form);
+    const controls = node('div', '', 'actions');
+    const drawing = button('Bảng vẽ nháp', board.openScratch);
+    controls.append(button('Về danh sách đề', () => {
+      work.hidden = true;
+      el('exam-list').hidden = false;
+      saveDraft().catch(error => status(error.message, 'error'));
+    }), drawing);
+    work.replaceChildren(node('h3', data.title), clock, answered, controls, form);
     clearInterval(timer);
     const tick = () => {
       const seconds = Math.max(0, Math.ceil((remaining - performance.now()) / 1000));
@@ -581,8 +684,32 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     });
     list.replaceChildren(node('p', exams.length ? 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.' :
       'Chưa có đề được công bố.'), ...rows);
-    if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry =>
-      node('p', entry.title + ' · ' + examResult(entry) + ' · ' + date(entry.submitted_at))));
+    if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry => {
+      const description = entry.title + ' · ' + examResult(entry) + ' · ' + date(entry.submitted_at);
+      if (!entry.essay_max) return node('p', description);
+      const details = node('details', '', 'quiz-question');
+      const result = node('div');
+      const summary = node('summary', description);
+      details.append(summary, result);
+      details.addEventListener('toggle', async () => {
+        if (!details.open) return;
+        try {
+          const reviewed = await api('exams/results/' + encodeURIComponent(entry.id));
+          if (current !== generation || !details.open) return;
+          summary.textContent = entry.title + ' · ' + examResult(reviewed) + ' · ' + date(entry.submitted_at);
+          result.replaceChildren(...reviewed.essays.map(essay => {
+            const part = node('section');
+            part.append(node('h4', essay.label + ' · ' + displayPoints(essay.points) + '/' + displayPoints(essay.max) + ' điểm'));
+            if (essay.feedback_html) part.append(richText(node, 'p', '', essay.feedback_html, 'grading-feedback'));
+            return part;
+          }));
+          if (!reviewed.essays.length) result.append(node('p', reviewed.score == null ? 'Giáo viên sẽ chấm phần tự luận.' : 'Đã lưu điểm tổng.'));
+        } catch (error) {
+          if (current === generation && details.open) result.replaceChildren(node('p', error.message));
+        }
+      });
+      return details;
+    }));
     if (!attempt) {
       el('exam-work').replaceChildren();
       el('exam-work').hidden = true;

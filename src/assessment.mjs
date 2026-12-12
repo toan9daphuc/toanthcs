@@ -1,11 +1,13 @@
 import { paperQuestions } from './papers.mjs';
 import { mathHtml } from './math.mjs';
+import { validDrawing, validDrawingSet } from '../public/drawings.mjs';
 
 const essayLimit = 2500;
 const publicQuestions = (questions, practice = false) => questions.map(question => {
-  const { id, prompt, choices, hint, lesson_application, label, essay } = question;
+  const { id, prompt, choices, hint, lesson_application, label, essay, drawing } = question;
   const promptHtml = mathHtml(prompt);
-  const formatted = promptHtml.includes('<math') ? { prompt_html: promptHtml } : {};
+  const formatted = { ...(promptHtml.includes('<math') ? { prompt_html: promptHtml } : {}),
+    ...(drawing?.length ? { drawing } : {}) };
   if (practice) return { id, prompt, choices: [], hint, ...formatted };
   const choicesHtml = choices.map(mathHtml);
   return { id, prompt, choices, ...(essay ? { essay: true } : {}), ...(label ? { label } : {}),
@@ -25,8 +27,26 @@ const availablePractice = `q.deleted_at IS NULL AND q.practice = 1 AND q.active 
 const decode = (question) => ({
   ...question,
   choices: JSON.parse(question.choices),
+  drawing: JSON.parse(question.drawing || '[]'),
   level: question.recognition ? 0 : question.level
 });
+
+function withEssayPoints(questions) {
+  const essays = questions.filter(question => question.essay).length;
+  if (!essays) return questions;
+  const objective = questions.length - essays;
+  return questions.map(question => ({ ...question, points: question.essay ? (objective ? 6 : 10) / essays : 4 / objective }));
+}
+
+function essayQuestions(questions) {
+  let total = 0;
+  return questions.flatMap((question, index) => {
+    if (!question.essay) return [];
+    const previous = round(total);
+    total += question.points;
+    return [{ ...question, label: question.label || 'Câu ' + (index + 1), max: round(round(total) - previous) }];
+  });
+}
 const normalize = value => value.toLowerCase().normalize('NFC').trim().replace(/[−–]/g, '-').replace(/\s+/g, ' ');
 function number(value) {
   const parts = value.replace(/\s+/g, '').replaceAll(',', '.').split('/');
@@ -82,6 +102,14 @@ export function assessmentRoutes({ json, fail, field, now }) {
     return answers;
   }
 
+  function readDrawings(data, questions) {
+    const drawings = data.drawings ?? {};
+    if (!validDrawingSet(drawings, questions.filter(question => question.essay).map(question => question.id))) {
+      fail(400, 'Hình vẽ chỉ dùng cho câu tự luận và cần nằm trong giới hạn dung lượng.');
+    }
+    return drawings;
+  }
+
   async function manage(db, path, method, data, teacher = null) {
     if (path === '/api/admin/exams/visibility' && method === 'POST') {
       if (typeof data.published !== 'boolean') fail(400, 'Trạng thái công bố không hợp lệ.');
@@ -122,7 +150,11 @@ export function assessmentRoutes({ json, fail, field, now }) {
     if (path === '/api/admin/questions') {
       if (method === 'GET') {
         const { results } = await db.prepare('SELECT * FROM questions WHERE deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR (teacher_id IS NULL AND (active = 1 OR lesson_id IS NOT NULL))) ORDER BY topic, rowid').bind(teacher, teacher).all();
-        return json(results.map(decode));
+        return json(results.map(row => {
+          const question = decode(row);
+          return { ...question, prompt_html: mathHtml(question.prompt), choices_html: question.choices.map(mathHtml),
+            explanation_html: mathHtml(question.explanation) };
+        }));
       }
       const id = data.id || crypto.randomUUID();
       const essay = data.type === 'essay';
@@ -136,9 +168,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
       if (data.type !== 'short' && await db.prepare('SELECT 1 FROM questions WHERE id = ? AND lesson_application = 1').bind(id).first()) {
         fail(400, 'Câu vận dụng trong bài giảng dùng đáp án ngắn.');
       }
-      if ((data.practice || essay) && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
-        WHERE exams.deleted_at IS NULL AND exams.paper_notes IS NULL AND json_each.value = ?
-          AND (? = 1 OR exams.bank_only = 0) LIMIT 1`).bind(id, Number(data.practice)).first()) {
+      if (data.practice && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
+        WHERE exams.deleted_at IS NULL AND exams.paper_notes IS NULL AND json_each.value = ? LIMIT 1`).bind(id).first()) {
         fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng trước khi đổi loại câu.');
       }
       const paperItem = await db.prepare(`SELECT q.essay, q.recognition, q.level, q.topic FROM questions q
@@ -150,15 +181,17 @@ export function assessmentRoutes({ json, fail, field, now }) {
         fail(409, 'Câu thuộc đề tham khảo. Hãy giữ chủ đề, mức độ, loại câu và trạng thái hoạt động theo ma trận.');
       }
       const explanation = field(data, 'explanation', 1, essay ? 9002 : 1500);
+      if (data.drawing !== undefined && !validDrawing(data.drawing)) fail(400, 'Hình vẽ không hợp lệ hoặc quá lớn.');
       if (paperItem?.essay && explanation.split(/\r?\n/).filter(line => line.trim()).length !== 2) {
         fail(400, 'Hướng dẫn chấm cần hai dòng, mỗi dòng tương ứng 0,5 điểm.');
       }
-      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id, essay, recognition)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id, essay, recognition, drawing)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, '[]'))
         ON CONFLICT(id) DO UPDATE SET topic = excluded.topic, prompt = excluded.prompt,
         choices = excluded.choices, correct = excluded.correct, explanation = excluded.explanation,
         active = excluded.active, level = excluded.level, short_answer = excluded.short_answer,
         hint = excluded.hint, practice = excluded.practice, essay = excluded.essay, recognition = excluded.recognition,
+        drawing = COALESCE(?, questions.drawing),
         accepted_answers = CASE WHEN questions.short_answer IS excluded.short_answer THEN questions.accepted_answers ELSE '[]' END
         WHERE questions.deleted_at IS NULL AND
           (? IS NULL OR questions.teacher_id = ? OR (questions.teacher_id IS NULL AND
@@ -166,7 +199,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
         .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, essay ? 3500 : 1000),
           JSON.stringify(choices), openAnswer ? 0 : data.correct,
           explanation, Number(data.active), Math.max(data.level, 1), shortAnswer || null,
-          field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), Number(data.level === 0), teacher, teacher).run();
+          field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), Number(data.level === 0),
+          data.drawing ? JSON.stringify(data.drawing) : null, data.drawing ? JSON.stringify(data.drawing) : null, teacher, teacher).run();
       if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa câu hỏi của mình hoặc bài tập dùng chung.');
       return json({ id });
     }
@@ -174,10 +208,10 @@ export function assessmentRoutes({ json, fail, field, now }) {
       if (method === 'GET') {
         const { results } = await db.prepare(`SELECT exams.id, exams.title, exams.minutes, exams.question_ids, published, exams.teacher_id, bank_only,
           exams.paper_notes IS NOT NULL AS paper,
-          d.id AS document_id FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
+          exams.drawings, d.id AS document_id FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
           WHERE exams.deleted_at IS NULL AND bank_revision IS NULL AND (? IS NULL OR exams.teacher_id = ? OR exams.teacher_id IS NULL)
           ORDER BY exams.rowid`).bind(teacher, teacher).all();
-        return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));
+        return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids), drawings: JSON.parse(exam.drawings) })));
       }
       const id = data.id || crypto.randomUUID();
       const { minutes, question_ids: ids, published } = data;
@@ -185,20 +219,28 @@ export function assessmentRoutes({ json, fail, field, now }) {
           typeof published !== 'boolean' || !Array.isArray(ids) || (published && ids.length < 1) || ids.length > 50 ||
           new Set(ids).size !== ids.length || !ids.every(identifier)) fail(400, 'Kiểm tra thời lượng và danh sách câu hỏi.');
       const questions = ids.length ? await questionsFor(db, ids) : [];
-      if (questions.length !== ids.length || questions.some(question => question.practice || question.essay ||
+      if (questions.length !== ids.length || questions.some(question => question.practice ||
         (teacher && question.teacher_id && question.teacher_id !== teacher))) {
-        fail(400, 'Chọn câu trắc nghiệm hoặc trả lời ngắn đang hoạt động và dành riêng cho kiểm tra.');
+        fail(400, 'Chọn câu hỏi đang hoạt động và dành riêng cho kiểm tra.');
       }
-      const result = await db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, published_questions)
-        SELECT ?, ?, ?, ?, ?, ?, ?
+      const previous = data.drawings === undefined && data.id
+        ? await db.prepare('SELECT drawings FROM exams WHERE id = ? AND (? IS NULL OR teacher_id = ?)').bind(id, teacher, teacher).first() : null;
+      const drawings = data.drawings ?? Object.fromEntries(Object.entries(JSON.parse(previous?.drawings ?? '{}')).filter(([key]) => ids.includes(key)));
+      if (!validDrawingSet(drawings, ids)) fail(400, 'Hình của đề không hợp lệ hoặc vượt quá dung lượng.');
+      const snapshot = withEssayPoints(questions.map(question => ({ ...question, drawing: drawings[question.id] ?? question.drawing })));
+      const figures = Object.fromEntries(snapshot.filter(question => question.drawing.length).map(question => [question.id, question.drawing]));
+      if (!validDrawingSet(figures, ids)) fail(400, 'Tổng dung lượng hình được chọn trong đề quá lớn.');
+      const result = await db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, published_questions, drawings)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?
         WHERE NOT EXISTS (SELECT 1 FROM questions q JOIN json_each(?) ids ON ids.value = q.id
           WHERE q.deleted_at IS NOT NULL)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, minutes = excluded.minutes,
-        question_ids = excluded.question_ids, published = excluded.published, published_questions = excluded.published_questions
+        question_ids = excluded.question_ids, published = excluded.published, published_questions = excluded.published_questions,
+        drawings = excluded.drawings
         WHERE exams.deleted_at IS NULL AND exams.bank_only = 0 AND exams.bank_revision IS NULL AND exams.paper_notes IS NULL
           AND (? IS NULL OR exams.teacher_id = ?)`)
         .bind(id, field(data, 'title', 1, 150), minutes, JSON.stringify(ids), Number(published), teacher,
-          published ? JSON.stringify(questions) : null, JSON.stringify(ids), teacher, teacher).run();
+          published ? JSON.stringify(snapshot) : null, JSON.stringify(drawings), JSON.stringify(ids), teacher, teacher).run();
       if (!result.meta.changes) fail(409, 'Đề hoặc câu hỏi đã thay đổi, hoặc bạn không có quyền sửa đề này.');
       return json({ id });
     }
@@ -208,22 +250,33 @@ export function assessmentRoutes({ json, fail, field, now }) {
         JOIN students s ON s.id = a.student_id
         WHERE a.id = ? AND a.submitted_at IS NOT NULL AND a.essay_max > 0 AND ${canGrade}`).bind(review[1], teacher).first();
       if (!attempt) fail(404, 'Không tìm thấy bài tự luận.');
+      const questions = essayQuestions(JSON.parse(attempt.questions));
       if (method === 'GET') {
         const answers = JSON.parse(attempt.answers);
-        const essays = JSON.parse(attempt.questions).flatMap((question, index) => question.essay ? [{
-          label: question.label || 'Câu ' + (index + 1), prompt: question.prompt,
-          answer: answers[question.id] ?? '', explanation: question.explanation
-        }] : []);
+        const drawings = JSON.parse(attempt.drawings);
+        const reviews = new Map(JSON.parse(attempt.essay_reviews).map(item => [item.id, item]));
+        const essays = questions.map(question => ({ id: question.id, label: question.label, max: question.max,
+          prompt_html: mathHtml(question.prompt), drawing: question.drawing, answer: answers[question.id] ?? '',
+          answer_drawing: drawings[question.id], explanation_html: mathHtml(question.explanation),
+          review: reviews.get(question.id) }));
         return json({ id: attempt.id, name: attempt.name, title: attempt.title, essays,
-          auto_score: attempt.auto_score, essay_max: attempt.essay_max, score: attempt.score });
+          auto_score: attempt.auto_score, essay_max: attempt.essay_max, score: attempt.score, revision: attempt.grading_revision });
       }
-      if (!Number.isFinite(data.points) || data.points < 0 || data.points > attempt.essay_max) {
-        fail(400, 'Điểm tự luận phải nằm từ 0 đến ' + attempt.essay_max + '.');
+      if (!Array.isArray(data.reviews) || data.reviews.length !== questions.length || !Number.isSafeInteger(data.revision)) {
+        fail(400, 'Hãy nhập đủ điểm từng câu tự luận.');
       }
-      const score = round(attempt.auto_score + data.points);
-      const changed = await db.prepare('UPDATE attempts SET score = ? WHERE id = ? AND score IS ?')
-        .bind(score, attempt.id, data.previous_score ?? null).run();
-      if (!changed.meta.changes) fail(409, 'Điểm đã thay đổi. Hãy mở lại bài để chấm tiếp.');
+      const byId = new Map(data.reviews.map(item => [item?.id, item]));
+      const reviews = questions.map(({ id, max, label }) => {
+        const item = byId.get(id);
+        if (!Number.isFinite(item?.points) || item.points < 0 || item.points > max || round(item.points) !== item.points) {
+          fail(400, 'Điểm ' + label + ' phải nằm từ 0 đến ' + max + '.');
+        }
+        return { id, points: item.points, feedback: field(item, 'feedback', 0, 2500) };
+      });
+      const score = round(attempt.auto_score + reviews.reduce((sum, item) => sum + item.points, 0));
+      const changed = await db.prepare(`UPDATE attempts SET score = ?, essay_reviews = ?, grading_revision = grading_revision + 1
+        WHERE id = ? AND grading_revision = ?`).bind(score, JSON.stringify(reviews), attempt.id, data.revision).run();
+      if (!changed.meta.changes) fail(409, 'Kết quả đã thay đổi. Hãy mở lại bài để chấm tiếp.');
       return json({ score });
     }
     const report = path.match(/^\/api\/admin\/results\/([a-zA-Z0-9_-]{1,64})$/);
@@ -256,6 +309,18 @@ export function assessmentRoutes({ json, fail, field, now }) {
   }
 
   async function student(db, path, method, studentId, data) {
+    const result = path.match(/^\/api\/exams\/results\/([a-zA-Z0-9_-]{1,64})$/);
+    if (result && method === 'GET') {
+      const attempt = await db.prepare(`SELECT title, score, auto_score, essay_max, essay_reviews, questions FROM attempts
+        WHERE id = ? AND student_id = ? AND submitted_at IS NOT NULL`).bind(result[1], studentId).first();
+      if (!attempt) fail(404, 'Không tìm thấy kết quả kiểm tra.');
+      const reviews = new Map(JSON.parse(attempt.essay_reviews).map(item => [item.id, item]));
+      const essays = essayQuestions(JSON.parse(attempt.questions)).flatMap(question => {
+        const item = reviews.get(question.id);
+        return item ? [{ label: question.label, max: question.max, points: item.points, feedback_html: mathHtml(item.feedback) }] : [];
+      });
+      return json({ title: attempt.title, score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, essays });
+    }
     if (path === '/api/practice' && method === 'GET') {
       const { results } = await db.prepare(
         `SELECT topic, level, COUNT(*) AS total FROM questions q WHERE ${availablePractice} GROUP BY topic, level ORDER BY topic, level`
@@ -309,9 +374,9 @@ export function assessmentRoutes({ json, fail, field, now }) {
         if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
         const ids = JSON.parse(exam.question_ids);
         const paper = exam.paper_notes !== null || Boolean(exam.bank_only);
-        const questions = paper ? await paperQuestions(db, exam) :
-          exam.published_questions ? JSON.parse(exam.published_questions) : await questionsFor(db, ids);
-        if (!questions.length || questions.length !== ids.length || questions.some(question => question.practice || (!paper && question.essay))) {
+        const questions = paper ? await paperQuestions(db, exam) : withEssayPoints(
+          exam.published_questions ? JSON.parse(exam.published_questions) : await questionsFor(db, ids));
+        if (!questions.length || questions.length !== ids.length || questions.some(question => question.practice)) {
           fail(409, 'Đề kiểm tra đang được cập nhật.');
         }
         await db.prepare(`INSERT INTO attempts (id, student_id, exam_id, title, questions, deadline)
@@ -326,7 +391,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
       const { title, deadline } = attempt;
       const questions = JSON.parse(attempt.questions);
       return json({ id: attempt.id, title, deadline, serverTime: now(), draft: JSON.parse(attempt.draft),
-        paper: Number.isFinite(questions[0]?.points), questions: publicQuestions(questions) });
+        drawings: JSON.parse(attempt.draft_drawings), paper: Number.isFinite(questions[0]?.points), questions: publicQuestions(questions) });
     }
     if (['/api/exams/submit', '/api/exams/draft'].includes(path) && method === 'POST') {
       const id = field(data, 'id', 1, 64);
@@ -335,14 +400,17 @@ export function assessmentRoutes({ json, fail, field, now }) {
       const questions = JSON.parse(attempt.questions);
       if (path === '/api/exams/draft') {
         const answers = readAnswers(data, questions);
-        const result = await db.prepare(`UPDATE attempts SET draft = ?
+        const drawings = data.drawings === undefined ? null : JSON.stringify(readDrawings(data, questions));
+        const result = await db.prepare(`UPDATE attempts SET draft = ?, draft_drawings = COALESCE(?, draft_drawings)
           WHERE id = ? AND student_id = ? AND submitted_at IS NULL AND deadline > ?`)
-          .bind(JSON.stringify(answers), id, studentId, now()).run();
+          .bind(JSON.stringify(answers), drawings, id, studentId, now()).run();
         return json({ saved: Boolean(result.meta.changes) });
       }
       if (attempt.submitted_at === null) {
         const receivedAt = now();
         const answers = receivedAt < attempt.deadline ? readAnswers(data, questions) : JSON.parse(attempt.draft);
+        const drawings = receivedAt < attempt.deadline && data.drawings !== undefined
+          ? JSON.stringify(readDrawings(data, questions)) : attempt.draft_drawings;
         const graded = grade(questions.filter(question => !question.essay), answers);
         const choiceTotal = graded.filter(question => question.choices.length).length;
         const shortTotal = graded.length - choiceTotal;
@@ -355,9 +423,10 @@ export function assessmentRoutes({ json, fail, field, now }) {
           ? graded.reduce((sum, question) => sum + (question.isCorrect ? question.points : 0), 0) : legacyPoints);
         const essayMax = round(questions.reduce((sum, question) => sum + (question.essay ? question.points : 0), 0));
         const score = essayMax ? null : autoScore;
-        attempt = await db.prepare(`UPDATE attempts SET answers = ?, score = ?, auto_score = ?, essay_max = ?, submitted_at = ?
+        attempt = await db.prepare(`UPDATE attempts SET answers = ?, drawings = ?, draft = '{}', draft_drawings = '{}',
+          score = ?, auto_score = ?, essay_max = ?, submitted_at = ?
           WHERE id = ? AND student_id = ? AND submitted_at IS NULL RETURNING *`)
-          .bind(JSON.stringify(answers), score, autoScore, essayMax, receivedAt, id, studentId).first() ||
+          .bind(JSON.stringify(answers), drawings, score, autoScore, essayMax, receivedAt, id, studentId).first() ||
           await db.prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?').bind(id, studentId).first();
       }
       // Exam answers stay private while the bank is reused across assessments.

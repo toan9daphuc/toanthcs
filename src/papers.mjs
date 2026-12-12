@@ -1,4 +1,5 @@
 import { escapeHtml as escape, mathHtml as math } from './math.mjs';
+import { drawingSvg } from '../public/drawings.mjs';
 
 const levels = ['NB', 'TH', 'VD', 'VDC'];
 const names = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Vận dụng cao'];
@@ -8,7 +9,7 @@ const label = question => levels[question.level] + ' · ' + score(question.point
 function questionsPage(exam, questions) {
   const questionsOfType = essay => questions.filter(question => question.essay === essay).map(question =>
     '<section class="paper-question"><p><strong>Câu ' + question.number + '</strong> (' + label(question) + '). ' +
-    math(question.prompt) + '</p>' + (question.essay ? '' : '<ol type="A">' +
+    math(question.prompt) + '</p>' + drawingSvg(question.drawing) + (question.essay ? '' : '<ol type="A">' +
       question.choices.map(choice => '<li>' + math(choice) + '</li>').join('') + '</ol>') + '</section>').join('');
   return '<p>Trường: ................................................................</p>' +
     '<p>Họ và tên: ............................................... Lớp: ........... Số báo danh: ...........</p>' +
@@ -32,12 +33,12 @@ function answerKey(exam, questions) {
     '<h2>E. Lỗi thường gặp và gợi ý ôn tập</h2><p>' + math(exam.paper_notes) + '</p>';
 }
 
-function importedPaper(exam, section) {
+function textPaper(exam, section, questions) {
   const key = section === 'key';
   const intro = key ? '<h2>Đáp án và lời giải</h2>' :
     '<p>Họ và tên: ............................................... Lớp: ........... Số báo danh: ...........</p>';
   return '<p>Thời lượng: ' + exam.minutes + ' phút</p>' + intro +
-    JSON.parse(exam.document_questions).map((question, index) => {
+    questions.map((question, index) => {
       const heading = escape(question.label?.trim() || 'Câu ' + (index + 1));
       const choices = question.type === 'choice' ? '<ol type="A">' +
         question.choices.map(choice => '<li>' + math(choice) + '</li>').join('') + '</ol>' : '';
@@ -45,7 +46,7 @@ function importedPaper(exam, section) {
       const solution = key ? (answer ? '<p><strong>Đáp án</strong> ' + math(answer) + '</p>' : '') +
         '<p class="paper-text"><strong>Lời giải</strong> ' + math(question.explanation) + '</p>' : '';
       return '<section class="paper-question"><h3>' + heading + '</h3><p class="paper-text">' +
-        math(question.prompt) + '</p>' + choices + solution + '</section>';
+        math(question.prompt) + '</p>' + drawingSvg(question.drawing) + choices + solution + '</section>';
     }).join('');
 }
 
@@ -85,31 +86,43 @@ export async function paperQuestions(db, exam) {
         points: essay ? (objective ? 6 : 10) / essays : (essays ? 4 : 10) / objective };
     });
   }
-  const { results } = await db.prepare(`SELECT q.id, q.topic, q.prompt, q.choices, q.correct, q.explanation, q.essay,
+  const { results } = await db.prepare(`SELECT q.id, q.topic, q.prompt, q.choices, q.correct, q.explanation, q.essay, q.drawing,
       CASE WHEN q.recognition = 1 THEN 0 ELSE q.level END AS level
     FROM json_each(?) ids JOIN questions q ON q.id = ids.value
     WHERE q.deleted_at IS NULL ORDER BY ids.key`).bind(exam.question_ids).all();
   const specification = new Map(JSON.parse(exam.published_questions).map(row => [row.id, row.objective]));
   return results.map((row, index) => ({
-    ...row, essay: Boolean(row.essay), choices: JSON.parse(row.choices),
+    ...row, essay: Boolean(row.essay), choices: JSON.parse(row.choices), drawing: JSON.parse(row.drawing),
     number: index + 1, points: row.essay ? 1 : 0.25, objective: specification.get(row.id)
   }));
 }
 
 export async function renderPaper(db, id, section, session) {
   const exam = await db.prepare(`SELECT e.title, e.minutes, e.question_ids, e.published_questions,
-      e.paper_notes, d.questions AS document_questions
+      e.paper_notes, e.teacher_id, e.bank_only, e.drawings, d.questions AS document_questions
     FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id
     WHERE e.id = ? AND e.deleted_at IS NULL AND (
       e.paper_notes IS NOT NULL OR
-      (e.bank_only = 1 AND d.approved = 1 AND e.teacher_id = d.teacher_id AND ? <> 'matrix' AND d.teacher_id = ?)
+      (? <> 'matrix' AND ((e.bank_only = 1 AND d.approved = 1 AND e.teacher_id = d.teacher_id AND d.teacher_id = ?)
+        OR (e.bank_only = 0 AND e.bank_revision IS NULL AND e.teacher_id = ?)))
     )`).bind(id, section,
-      session.role === 'teacher' ? session.teacher_id : null).first();
+      session.role === 'teacher' ? session.teacher_id : null, session.role === 'teacher' ? session.teacher_id : null).first();
   if (!exam) return;
   const title = escape(exam.title);
   let content;
-  if (exam.document_questions) content = importedPaper(exam, section);
-  else {
+  if (exam.document_questions) content = textPaper(exam, section, JSON.parse(exam.document_questions));
+  else if (exam.paper_notes === null) {
+    const drawings = JSON.parse(exam.drawings);
+    const { results } = exam.published_questions ? { results: JSON.parse(exam.published_questions) } :
+      await db.prepare(`SELECT q.* FROM json_each(?) ids JOIN questions q ON q.id = ids.value
+        WHERE q.active = 1 AND q.deleted_at IS NULL ORDER BY ids.key`).bind(exam.question_ids).all();
+    const questions = results.map(question => {
+      const choices = typeof question.choices === 'string' ? JSON.parse(question.choices) : question.choices;
+      const drawing = drawings[question.id] ?? (typeof question.drawing === 'string' ? JSON.parse(question.drawing) : question.drawing);
+      return { ...question, choices, drawing, type: choices.length ? 'choice' : question.essay ? 'essay' : 'short', answer: question.short_answer };
+    });
+    content = textPaper(exam, section, questions);
+  } else {
     const questions = await paperQuestions(db, exam);
     content = section === 'exam' ? questionsPage(exam, questions) :
       section === 'key' ? answerKey(exam, questions) : matrix(questions);

@@ -140,6 +140,10 @@ select {
 #drawing-board h2 { margin: 0; }
 .board-tools { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
 #board-canvas { display: block; width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--border); touch-action: none; margin-bottom: 15px; }
+.geometry-figure { display: block; max-width: min(100%, 560px); width: 100%; height: auto; border: 1px solid var(--border); margin-block: 8px; }
+.question-picker .geometry-figure { max-width: 240px; }
+.lesson-writing-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.grading-feedback { white-space: pre-line; }
 .actions { flex-wrap: wrap; }
 @media (max-width: 560px) {
   .catalog-filters { grid-template-columns: 1fr; }
@@ -167,6 +171,7 @@ select {
 .bank-question { white-space: pre-wrap; overflow-wrap: anywhere; }
 .exam-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 5px; }
 .exam-picker-row .actions { flex-shrink: 0; }
+@media (max-width: 560px) { .exam-picker-row { flex-direction: column; align-items: flex-start; } }
 dialog { width: min(440px, calc(100% - 24px)); border: 1px solid var(--border); border-radius: 12px; padding: 22px; color: inherit; }
 dialog::backdrop { background: #101d3580; }
 #exam-editor, #essay-grading { width: min(720px, calc(100% - 24px)); max-height: 90dvh; }

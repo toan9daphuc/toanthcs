@@ -1,3 +1,5 @@
+import { validDrawingSet } from '../public/drawings.mjs';
+
 const maxUpload = 8 * 1024 * 1024;
 const partSize = 512 * 1024;
 const questionLimit = 30;
@@ -267,7 +269,11 @@ export function documentRoutes({ json, fail, field, limit }) {
       const index = questions.findIndex(question => question.id === data.id);
       if (index < 0 || typeof data.approved !== 'boolean') fail(400, 'Câu hỏi không hợp lệ.');
       const approved = Boolean(row.exam_id) || data.approved;
-      questions[index] = { ...readQuestion(data, approved), id: data.id, approved };
+      const drawing = data.drawing === undefined ? questions[index].drawing : data.drawing;
+      questions[index] = { ...readQuestion(data, approved), id: data.id, approved, ...(drawing === undefined ? {} : { drawing }) };
+      const figures = Object.fromEntries(questions.filter(question => Object.hasOwn(question, 'drawing'))
+        .map(question => [question.id, question.drawing]));
+      if (!validDrawingSet(figures, questions.map(question => question.id))) fail(400, 'Hình vẽ không hợp lệ hoặc đề đã vượt quá dung lượng hình.');
     } else {
       if (!questions.every(question => question.approved)) fail(409, 'Hãy duyệt từng câu trước khi duyệt cả đề.');
       title = field(data, 'title', 1, 150);

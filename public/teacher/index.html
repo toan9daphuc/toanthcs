@@ -31,6 +31,7 @@
 <p id="teacher-name"></p>
 <div class="actions workspace-nav" aria-label="Khu vực soạn thảo">
 <button type="button" class="quiet" data-panel="lessons-panel">Bài giảng</button>
+<button type="button" class="quiet" data-panel="compose-exam-panel">Soạn từ ngân hàng câu hỏi</button>
 <button type="button" class="quiet" data-panel="documents-panel">Soạn từ tài liệu</button>
 <button type="button" class="quiet" data-panel="bank-panel">Ngân hàng câu hỏi</button>
 <button type="button" class="quiet" data-panel="exams-panel">Ngân hàng đề</button>
@@ -49,13 +50,22 @@
 <label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
 <div class="actions" aria-label="Thêm phần vào bài giảng">
 <button type="button" class="quiet" data-lesson-block="Mục tiêu">Thêm mục tiêu</button>
+<button type="button" class="quiet" data-lesson-block="Khởi động">Thêm khởi động</button>
 <button type="button" class="quiet" data-lesson-block="Lời giảng">Thêm lời giảng</button>
 <button type="button" class="quiet" data-lesson-block="Lý thuyết">Thêm lý thuyết</button>
 <button type="button" class="quiet" data-lesson-block="Ví dụ có lời giải">Thêm ví dụ</button>
 <button type="button" class="quiet" data-lesson-block="Vận dụng">Thêm vận dụng</button>
+<button type="button" class="quiet" data-lesson-block="Ghi nhớ">Thêm ghi nhớ</button>
+<button type="button" class="quiet" data-lesson-block="Luyện tập">Thêm luyện tập</button>
 </div>
 <p id="shared-lesson-notice" class="muted" hidden>Bài mẫu dùng chung. Thay đổi đã lưu sẽ áp dụng cho bài này trên toàn hệ thống.</p>
 <label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
+<div class="lesson-writing-tools" aria-label="Chèn công thức Toán"><button type="button" class="quiet" data-lesson-math="$\dfrac{a}{b}$">Phân số</button>
+<button type="button" class="quiet" data-lesson-math="$x^{2}$">Lũy thừa</button><button type="button" class="quiet" data-lesson-math="$\sqrt{x}$">Căn bậc hai</button></div>
+<div class="actions"><button type="button" class="quiet" id="lesson-template">Chèn khung bài giảng</button>
+<label>Mục đặt hình<select id="lesson-drawing-section"></select></label><button type="button" class="quiet" id="draw-lesson">Vẽ hình minh họa</button></div>
+<p id="lesson-section-help" class="muted"></p>
+<div id="lesson-drawing-preview" hidden></div>
 <p class="muted">Nội dung đang soạn được giữ trong tab này. Bấm Lưu bài học để lưu lên hệ thống.</p>
 <label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
 <div class="actions"><button class="primary">Lưu bài học</button><button id="preview-lesson" type="button" class="quiet">Xem trước</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button></div>
@@ -92,6 +102,7 @@
 <label>Loại câu<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option><option value="essay">Tự luận</option></select></label>
 </div>
 <label>Nội dung câu hỏi<textarea name="prompt" rows="4" maxlength="3500" required></textarea></label>
+<button id="draw-document-question" type="button" class="quiet">Vẽ hình cho câu hỏi</button><div id="document-drawing-preview" hidden></div>
 <div id="document-choices" class="fields">
 <label>Phương án A<input name="choice0" maxlength="300"></label>
 <label>Phương án B<input name="choice1" maxlength="300"></label>
@@ -126,6 +137,7 @@
 <input name="id" type="hidden">
 <label>Chuyên đề<input name="topic" maxlength="100" required></label>
 <label>Câu hỏi<textarea name="prompt" maxlength="1000" required></textarea></label>
+<button id="draw-bank-question" type="button" class="quiet">Vẽ hình cho câu hỏi</button><div id="bank-drawing-preview" hidden></div>
 <label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option><option value="essay">Tự luận</option></select></label>
 <div id="question-options" class="control-group">
 <label>Phương án A<input name="choice0" maxlength="300"></label>
@@ -150,6 +162,11 @@
 </div><ul id="question-records" class="record-list"></ul></div></div></section>
 <section id="exams-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Ngân hàng đề</h2>
 <ul id="exam-records" class="record-list"></ul>
+</section>
+<section id="compose-exam-panel" class="panel workspace-panel" data-workspace-panel hidden>
+<h2>Soạn từ ngân hàng câu hỏi</h2>
+<p>Chọn câu kiểm tra, sắp xếp thứ tự và thêm hình cho từng câu trong đề.</p>
+<button id="new-exam" class="primary" type="button">Soạn đề mới</button>
 </section>
 <dialog id="exam-editor" aria-labelledby="exam-editor-title">
 <div class="section-head"><h2 id="exam-editor-title">Chỉnh sửa đề trực tuyến</h2><button id="close-exam-editor" class="quiet" type="button">Đóng</button></div>
@@ -177,12 +194,18 @@
 </section>
 <dialog id="essay-grading" aria-labelledby="essay-grading-title">
 <div class="section-head"><h2 id="essay-grading-title">Chấm tự luận</h2><button id="close-essay-grading" class="quiet" type="button">Đóng</button></div>
-<div id="essay-grading-work" class="control-group"></div>
 <form id="essay-grading-form">
 <p id="essay-grading-summary"></p>
-<label>Tổng điểm phần tự luận<input name="points" type="number" min="0" step="0.01" required></label>
-<button type="submit" class="primary">Lưu điểm</button>
+<div id="essay-grading-work" class="control-group"></div>
+<button type="submit" class="primary">Lưu điểm và lời giải</button>
 </form>
+</dialog>
+<dialog id="drawing-board" aria-labelledby="board-title">
+<div class="section-head"><h2 id="board-title">Bảng vẽ hình học</h2><form method="dialog"><button class="quiet">Đóng bảng vẽ</button></form></div>
+<div class="board-tools"><label>Công cụ<select id="draw-tool"></select></label><label>Tên điểm<input id="draw-name" maxlength="8" autocomplete="off"></label></div>
+<p id="draw-instruction" role="status"></p>
+<canvas id="board-canvas" width="900" height="540" tabindex="0" aria-label="Lưới hình học. Dùng phím mũi tên để di chuyển và Enter để chọn điểm."></canvas>
+<div class="actions"><button class="quiet" type="button" id="finish-shape">Khép đa giác</button><button class="quiet" type="button" id="undo-drawing">Hoàn tác</button><button class="quiet" type="button" id="clear-drawing">Xóa hình</button><button class="primary" type="button" id="save-drawing">Lưu hình</button></div>
 </dialog>
 </section>
 </main>

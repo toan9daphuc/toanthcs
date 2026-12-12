@@ -1,3 +1,5 @@
+import { decodeDrawing, encodeDrawing, validDrawing } from './drawings.mjs';
+
 const tools = [
   ['point', 'Điểm', 1], ['label', 'Đặt tên điểm', 1], ['vertices', 'Đặt tên các đỉnh', 1],
   ['line', 'Đường thẳng', 2], ['segment', 'Đoạn thẳng', 2], ['intersection', 'Giao điểm', 2],
@@ -14,7 +16,9 @@ export function setupBoard(el) {
   const tool = el('draw-tool');
   const instruction = el('draw-instruction');
   const grid = 30;
-  let shapes = [];
+  const generalShapes = [];
+  let shapes = generalShapes;
+  let onSave = null;
   let pending = [];
   let stroke = null;
   let cursor = { x: 450, y: 270 };
@@ -101,7 +105,10 @@ export function setupBoard(el) {
 
   let reference = null;
   function add(type, points, name = '') {
-    shapes.push({ type, points, name });
+    const shape = { type, points, name };
+    if (!validDrawing(encodeDrawing([...shapes, shape]))) {
+      message = 'Hình đã đạt giới hạn. Hãy hoàn tác hoặc xóa bớt nét vẽ.';
+    } else shapes.push(shape);
     pending = [];
     reference = null;
     paint();
@@ -152,7 +159,7 @@ export function setupBoard(el) {
       add('point', [mode === 'label' ? existing.points[0] : point], el('draw-name').value.trim());
       return;
     }
-    if (pending.some(p => distance(p, point) === 0)) return;
+    if (pending.length >= 26 || pending.some(p => distance(p, point) === 0)) return;
     pending.push(point);
     if (pending.length !== tools.find(([value]) => value === mode)[2]) { paint(); return; }
     if (mode === 'right') {
@@ -169,8 +176,8 @@ export function setupBoard(el) {
   function location(event) {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: (event.clientX - rect.left) * canvas.width / rect.width,
-      y: (event.clientY - rect.top) * canvas.height / rect.height
+      x: clamp((event.clientX - rect.left) * canvas.width / rect.width, canvas.width),
+      y: clamp((event.clientY - rect.top) * canvas.height / rect.height, canvas.height)
     };
   }
   const clamp = (value, maximum) => Math.max(0, Math.min(maximum, value));
@@ -185,14 +192,17 @@ export function setupBoard(el) {
   });
   canvas.addEventListener('pointermove', event => {
     if (!stroke || !canvas.hasPointerCapture(event.pointerId)) return;
-    stroke.push(location(event));
+    const point = location(event);
+    if (distance(point, stroke.at(-1)) < 3) return;
+    if (stroke.length === 160) stroke = stroke.filter((_, index) => index % 2 === 0);
+    stroke.push(point);
     paint();
   });
   canvas.addEventListener('pointerup', event => {
     if (!stroke || !canvas.hasPointerCapture(event.pointerId)) return;
     const points = stroke;
     stroke = null;
-    add('free', points);
+    if (points.length >= 2) add('free', points);
   });
   canvas.addEventListener('pointercancel', () => { stroke = null; paint(); });
   canvas.addEventListener('keydown', event => {
@@ -208,7 +218,42 @@ export function setupBoard(el) {
   tool.onchange = () => { pending = []; reference = null; message = ''; paint(); };
   el('finish-shape').onclick = () => { if (pending.length >= 3) add('polygon', pending); };
   el('undo-drawing').onclick = () => { message = ''; if (pending.length) pending.pop(); else shapes.pop(); reference = null; paint(); };
-  el('clear-drawing').onclick = () => { shapes = []; tool.onchange(); };
-  el('open-board').onclick = () => { dialog.showModal(); paint(); };
-  return { reset() { dialog.close(); shapes = []; stroke = null; tool.value = 'point'; el('draw-name').value = ''; tool.onchange(); } };
+  el('clear-drawing').onclick = () => { shapes.length = 0; tool.onchange(); };
+
+  function switchDrawing(drawing) {
+    shapes = drawing;
+    stroke = null;
+    cursor = { x: 450, y: 270 };
+    keyboard = false;
+    tool.value = 'point';
+    el('draw-name').value = '';
+    tool.onchange();
+  }
+
+  function open(drawing, save = null) {
+    onSave = save;
+    el('save-drawing').hidden = !save;
+    if (shapes !== drawing) switchDrawing(drawing);
+    dialog.showModal();
+    paint();
+  }
+
+  el('save-drawing').onclick = () => {
+    if (!onSave) return;
+    if (onSave(encodeDrawing(shapes)) !== false) dialog.close();
+  };
+  dialog.addEventListener('close', () => { if (!dialog.open) onSave = null; });
+  const generalButton = el('open-board');
+  if (generalButton) generalButton.onclick = () => open(generalShapes);
+  return {
+    openScratch() { open(generalShapes); },
+    openDrawing(drawing, save) { open(decodeDrawing(drawing || []), save); },
+    close() { if (dialog.open) dialog.close(); },
+    reset() {
+      dialog.close();
+      generalShapes.length = 0;
+      onSave = null;
+      switchDrawing(generalShapes);
+    }
+  };
 }

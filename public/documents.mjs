@@ -1,9 +1,12 @@
+import { showDrawing, validDrawingSet } from './drawings.mjs';
+
 const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 
-export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank, refreshExamBank }) {
+export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank, refreshExamBank, board }) {
   const base = 'teacher/documents';
   const form = el('document-question');
   const examForm = el('document-exam');
+  let questionDrawing = [];
   let draft = null;
   let selected = 0;
   let busy = false;
@@ -41,6 +44,8 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
 
   function renderQuestion() {
     const question = draft.questions[selected];
+    questionDrawing = question.drawing ?? [];
+    showDrawing(el('document-drawing-preview'), questionDrawing);
     const label = question.label || 'Câu ' + (selected + 1);
     el('document-question-heading').textContent = label + (question.approved ? ' · Đã duyệt' : ' · Chờ duyệt');
     el('document-page').textContent = question.page ? 'Trang ' + question.page + ' trong tài liệu gốc' : '';
@@ -217,7 +222,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   function questionData(approved) {
     const current = draft.questions[selected];
     const data = Object.fromEntries(new FormData(form));
-    return { ...data, id: current.id, label: current.label, page: current.page, approved,
+    return { ...data, id: current.id, label: current.label, page: current.page, approved, drawing: questionDrawing,
       level: Number(data.level), correct: Number(data.correct),
       choices: [data.choice0, data.choice1, data.choice2, data.choice3] };
   }
@@ -247,6 +252,18 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     }
   });
 
+  el('draw-document-question').onclick = () => board.openDrawing(questionDrawing, drawing => {
+    const drawings = Object.fromEntries(draft.questions.map((question, index) =>
+      [question.id, index === selected ? drawing : question.drawing ?? []]));
+    if (!validDrawingSet(drawings, draft.questions.map(question => question.id))) {
+      status('Đề đã vượt quá dung lượng hình. Hãy xóa bớt nét vẽ.', 'error');
+      return false;
+    }
+    questionDrawing = drawing;
+    showDrawing(el('document-drawing-preview'), drawing);
+    dirty = true;
+    updateControls();
+  });
   form.addEventListener('input', () => {
     dirty = true;
     updateControls();
