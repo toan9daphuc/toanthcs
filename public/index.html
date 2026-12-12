@@ -20,13 +20,26 @@
 <p>Ôn kiến thức, luyện tập và theo dõi các bài em đã hoàn thành.</p>
 <div class="notation" aria-hidden="true">√49 <span>·</span> 2/3 <span>·</span> 180°</div>
 </div>
-<form id="login-form" class="panel login-card">
+<div class="panel login-card">
+<form id="login-form">
 <h2>Đăng nhập</h2>
 <label>Tên đăng nhập<input name="username" required autocomplete="username" maxlength="32"></label>
 <label>Mật khẩu<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
 <button class="primary" type="submit">Đăng nhập</button>
-<p class="muted">Dùng tài khoản do giáo viên cấp.</p>
-</form></section>
+<button id="show-register" class="quiet" type="button">Tạo tài khoản học sinh</button>
+</form>
+<form id="register-form" hidden>
+<h2>Tạo tài khoản học sinh</h2>
+<label>Tên hiển thị<input name="name" required maxlength="100" autocomplete="nickname"></label>
+<label>Lớp<input name="class_name" required maxlength="30"></label>
+<label>Tên đăng nhập<input name="username" required minlength="3" maxlength="32" autocomplete="username" aria-describedby="username-help"></label>
+<small id="username-help" class="muted">Dùng 3–32 ký tự gồm chữ không dấu, số, dấu chấm, gạch nối hoặc gạch dưới.</small>
+<label>Mật khẩu<input name="password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" aria-describedby="password-help"></label>
+<small id="password-help" class="muted">Tối thiểu 6 ký tự.</small>
+<button class="primary" type="submit">Tạo tài khoản</button>
+<button id="show-login" class="quiet" type="button">Quay lại đăng nhập</button>
+</form>
+</div></section>
 <p id="status" role="status" aria-live="polite" hidden></p>
 <section id="workspace" hidden>
 <div class="section-head"><div><p class="eyebrow" id="class-name"></p><h1 id="greeting"></h1></div><p class="progress" id="progress"></p></div>

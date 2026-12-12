@@ -1,6 +1,6 @@
 # Giáo viên AI Toán 7 – Đa Phúc
 
-- `/` là trang học sinh. Giáo viên cấp tài khoản, học sinh đăng nhập để học và ghi nhận tiến độ.
+- `/` là trang học sinh. Học sinh có thể tự tạo tài khoản hoặc dùng tài khoản giáo viên cấp, rồi đăng nhập để học và ghi nhận tiến độ. Mật khẩu học sinh có tối thiểu 6 ký tự.
 - `/admin/` là trang quản trị. Quản trị viên tạo hoặc khóa tài khoản, theo dõi tiến độ và soạn, chỉnh sửa, công bố bài học.
 
 Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học và tiến độ. Hai migration tạo cơ sở dữ liệu mới và ba bài học mẫu.

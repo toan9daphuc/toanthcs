@@ -101,6 +101,22 @@ async function login(request, env, db, data, role) {
   await db.batch(operations);
   return json({ role }, 200, { 'Set-Cookie': cookie(request, token, sessionLife) });
 }
+async function createStudent(db, data) {
+  const username = field(data, 'username', 3, 32).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(username)) fail(400, 'Tên đăng nhập chỉ dùng chữ không dấu, số, dấu chấm, gạch nối và gạch dưới.');
+  const name = field(data, 'name', 1, 100);
+  const className = field(data, 'class_name', 1, 30);
+  const password = data.password;
+  if (typeof password !== 'string' || password.length > 128 || Array.from(password).length < 6) {
+    fail(400, 'Mật khẩu phải có ít nhất 6 ký tự và tối đa 128 ký tự.');
+  }
+  const salt = random(16);
+  const result = await db.prepare(`INSERT INTO students (id, username, name, class_name, salt, password_hash)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`)
+    .bind(crypto.randomUUID(), username, name, className, salt, await passwordHash(password, salt)).run();
+  if (!result.meta.changes) fail(409, 'Tên đăng nhập đã tồn tại.');
+  return json({ ok: true, username }, 201);
+}
 async function admin(db, path, method, data) {
   if (path === '/api/admin/students' && method === 'GET') {
     const {results} = await db.prepare(`SELECT s.id, s.username, s.name, s.class_name, s.active,
@@ -109,17 +125,7 @@ async function admin(db, path, method, data) {
     return json(results);
   }
   if (path === '/api/admin/students' && method === 'POST') {
-    const username = field(data, 'username', 3, 32).toLowerCase();
-    if (!/^[a-z0-9._-]+$/.test(username)) fail(400, 'Tên đăng nhập chỉ dùng chữ không dấu, số, dấu chấm, gạch nối và gạch dưới.');
-    const name = field(data, 'name', 1, 100);
-    const className = field(data, 'class_name', 1, 30);
-    const password = field(data, 'password', 10, 128, false);
-    const salt = random(16);
-    const result = await db.prepare(`INSERT INTO students (id, username, name, class_name, salt, password_hash)
-      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`)
-      .bind(crypto.randomUUID(), username, name, className, salt, await passwordHash(password, salt)).run();
-    if (!result.meta.changes) fail(409, 'Tên đăng nhập đã tồn tại.');
-    return json({ ok: true }, 201);
+    return createStudent(db, data);
   }
   const student = path.match(/^\/api\/admin\/students\/([\w-]+)$/);
   if (student && method === 'POST') {
@@ -185,6 +191,11 @@ async function api(request, env, path) {
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');
+  if (path === '/api/register' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') || 'local';
+    await limit(db, 'register-ip:' + await digest(ip), 60, 600);
+    return createStudent(db, data);
+  }
   if (path === '/api/admin/login' && method === 'POST') return login(request, env, db, data, 'admin');
   if (path === '/api/logout' && method === 'POST') {
     const hash = await sessionHash(request);

@@ -60,6 +60,9 @@ function show(value) {
     selected = null;
     lessons = [];
     if (role === 'student') {
+      el('register-form').reset();
+      el('register-form').hidden = true;
+      el('login-form').hidden = false;
       el('lesson-detail').hidden = true;
       el('lessons').replaceChildren();
       el('answer').textContent = '';
@@ -185,6 +188,16 @@ if (role === 'admin') {
   });
   el('new-lesson').addEventListener('click', () => editLesson(null, true));
 } else {
+  el('show-register').addEventListener('click', () => showRegistration(true));
+  el('show-login').addEventListener('click', () => showRegistration(false));
+  onSubmit('register-form', async (data, form) => {
+    const { username } = await api('register', data);
+    form.reset();
+    el('login-form').elements.username.value = username;
+    showRegistration(false);
+    el('login-form').elements.password.focus();
+    status('Đã tạo tài khoản. Em có thể đăng nhập bằng mật khẩu vừa đặt.');
+  });
   el('complete').addEventListener('click', queued(el('complete'), async () => {
     await api('progress', { lesson_id: selected.id });
     await loadLessons();
@@ -201,6 +214,15 @@ if (role === 'admin') {
       throw error;
     }
   });
+}
+function showRegistration(visible) {
+  const registration = el('register-form');
+  const login = el('login-form');
+  registration.hidden = !visible;
+  login.hidden = visible;
+  if (!visible) registration.elements.password.value = '';
+  (visible ? registration.elements.name : login.elements.username).focus();
+  status();
 }
 try {
   await openWorkspace(await api('session'));
