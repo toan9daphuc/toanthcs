@@ -43,12 +43,51 @@
 <p id="status" role="status" aria-live="polite" hidden></p>
 <section id="workspace" hidden>
 <div class="section-head"><div><p class="eyebrow" id="class-name"></p><h1 id="greeting"></h1></div><p class="progress" id="progress"></p></div>
-<h2>Bài học</h2><div id="lessons" class="lesson-grid"></div>
+<nav class="course-nav" aria-label="Toán 7">
+<button type="button" class="quiet" data-view="catalog">Bài giảng</button>
+<button type="button" class="quiet" data-view="practice">Luyện tập theo chuyên đề</button>
+<button type="button" class="quiet" data-view="exams">Kiểm tra</button>
+<button type="button" class="quiet" id="open-board">Bảng vẽ</button>
+</nav>
+<section id="catalog" class="course-view">
+<h2>Danh mục bài giảng Toán 7</h2>
+<p class="muted">Kết nối tri thức với cuộc sống · Chương trình GDPT 2018</p>
+<div class="panel catalog-filters">
+<label>Tìm bài giảng<input id="lesson-search" type="search" placeholder="Tên bài, chủ đề hoặc số bài"></label>
+<label>Tập sách<select id="lesson-volume"><option value="">Cả hai tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
+</div>
+<p id="lesson-count" class="muted" role="status"></p>
+<div id="lessons" class="chapter-list"></div>
+</section>
 <article class="panel lesson-detail" id="lesson-detail" hidden>
-<h2 id="lesson-title" tabindex="-1"></h2><div id="lesson-content"></div>
-<button id="complete" type="button" class="primary">Đánh dấu đã hoàn thành</button>
+<button type="button" id="back-lessons" class="quiet">Về danh mục</button>
+<h2 id="lesson-title" tabindex="-1"></h2>
+<div class="actions"><button type="button" class="quiet" id="listen">Nghe lời giảng</button><button type="button" class="quiet" id="stop-listening">Dừng đọc</button></div>
+<div id="lesson-content"></div>
+<section id="lesson-exercise"></section>
+<button id="complete" type="button" class="primary">Kết thúc bài giảng</button>
 <form id="tutor" hidden><h3>Hỏi giáo viên AI</h3><label>Câu hỏi của em<textarea name="question" rows="3" maxlength="1000" required></textarea></label>
 <button class="primary">Gửi câu hỏi</button><p id="answer" role="status"></p></form></article>
+<section id="practice" class="panel course-view" hidden>
+<h2>Luyện tập theo chuyên đề</h2>
+<form id="practice-form"><div class="catalog-filters">
+<label>Chuyên đề<select id="practice-topic" name="topic" required></select></label>
+<label>Mức độ<select id="practice-level" name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
+</div><div><button class="primary">Mở bài tập</button></div></form>
+<div id="practice-work"></div>
+</section>
+<section id="exams" class="panel course-view" hidden>
+<h2>Kiểm tra Toán 7</h2>
+<div id="exam-list"></div><div id="exam-work" hidden></div>
+</section>
+<dialog id="drawing-board" aria-labelledby="board-title">
+<div class="section-head"><h2 id="board-title">Bảng vẽ hình học</h2><form method="dialog"><button class="quiet">Đóng bảng vẽ</button></form></div>
+<div class="board-tools"><label>Công cụ<select id="draw-tool"></select></label>
+<label>Tên điểm<input id="draw-name" maxlength="8" autocomplete="off"></label></div>
+<p id="draw-instruction" role="status"></p>
+<canvas id="board-canvas" width="900" height="540" tabindex="0" aria-label="Lưới hình học. Dùng phím mũi tên để di chuyển và Enter để chọn điểm."></canvas>
+<div class="actions"><button class="quiet" type="button" id="finish-shape">Khép đa giác</button><button class="quiet" type="button" id="undo-drawing">Hoàn tác</button><button class="quiet" type="button" id="clear-drawing">Xóa hình</button></div>
+</dialog>
 </section>
 </main>
 </body>

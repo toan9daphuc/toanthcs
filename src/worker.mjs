@@ -1,3 +1,5 @@
+import { assessmentRoutes } from './assessment.mjs';
+
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
 const sessionLife = 8 * 60 * 60;
@@ -11,6 +13,7 @@ class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 function fail(status, message) { throw new ApiError(status, message); }
+const assessment = assessmentRoutes({ json, fail, field, now });
 function hex(bytes) { return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''); }
 async function digest(value) { return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))); }
 async function equal(left, right) {
@@ -137,7 +140,7 @@ async function admin(db, path, method, data) {
     return json({ ok: true });
   }
   if (path === '/api/admin/lessons' && method === 'GET') {
-    const {results} = await db.prepare('SELECT * FROM lessons ORDER BY rowid').all();
+    const {results} = await db.prepare('SELECT * FROM lessons ORDER BY position IS NULL, position, rowid').all();
     return json(results);
   }
   if (path === '/api/admin/lessons' && method === 'POST') {
@@ -145,16 +148,27 @@ async function admin(db, path, method, data) {
     const topic = field(data, 'topic', 1, 100);
     const content = field(data, 'content', 1, 18000);
     if (typeof data.published !== 'boolean') fail(400, 'Trạng thái bài học không hợp lệ.');
+    const hasMetadata = ['volume', 'position', 'label'].some(key => Object.hasOwn(data, key));
+    const volume = data.volume === '' || data.volume === undefined ? null : Number(data.volume);
+    const position = data.position === '' || data.position === undefined ? null : Number(data.position);
+    if ((volume !== null && ![1, 2].includes(volume)) ||
+        (position !== null && (!Number.isInteger(position) || position < 1 || position > 9999))) {
+      fail(400, 'Tập sách hoặc thứ tự không hợp lệ.');
+    }
+    const label = field(data, 'label', 0, 60) || null;
     const values = [title, topic, content, Number(data.published)];
     if (data.id) {
       const id = field(data, 'id', 1, 64);
-      const result = await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ? WHERE id = ?')
-        .bind(...values, id).run();
+      const result = hasMetadata
+        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, volume = ?, position = ?, label = ? WHERE id = ?')
+          .bind(...values, volume, position, label, id).run()
+        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ? WHERE id = ?')
+          .bind(...values, id).run();
       if (!result.meta.changes) fail(404, 'Không tìm thấy bài học.');
       return json({ ok: true });
     }
-    await db.prepare('INSERT INTO lessons (title, topic, content, published, id) VALUES (?, ?, ?, ?, ?)')
-      .bind(...values, crypto.randomUUID()).run();
+    await db.prepare('INSERT INTO lessons (title, topic, content, published, volume, position, label, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(...values, volume, position, label, crypto.randomUUID()).run();
     return json({ ok: true }, 201);
   }
   fail(404, 'Không tìm thấy chức năng.');
@@ -210,13 +224,15 @@ async function api(request, env, path) {
   });
   if (path.startsWith('/api/admin/')) {
     if (session.role !== 'admin') fail(403, 'Chức năng dành cho quản trị viên.');
+    const response = await assessment.manage(db, path, method, data);
+    if (response) return response;
     return admin(db, path, method, data);
   }
   if (session.role !== 'student') fail(403, 'Chức năng dành cho học sinh.');
   if (path === '/api/lessons' && method === 'GET') {
-    const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, l.content, p.completed_at
+    const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, l.content, l.volume, l.position, l.label, p.completed_at
       FROM lessons l LEFT JOIN progress p ON p.lesson_id = l.id AND p.student_id = ?
-      WHERE l.published = 1 ORDER BY l.rowid`).bind(session.student_id).all();
+      WHERE l.published = 1 ORDER BY l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
     return json(results);
   }
   if (path === '/api/progress' && method === 'POST') {
@@ -230,6 +246,8 @@ async function api(request, env, path) {
     return json({ ok: true });
   }
   if (path === '/api/tutor' && method === 'POST') return askTutor(db, env, session.student_id, data);
+  const response = await assessment.student(db, path, method, session.student_id, data);
+  if (response) return response;
   fail(404, 'Không tìm thấy chức năng.');
 }
 export default {

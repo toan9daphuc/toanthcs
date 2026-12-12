@@ -1,0 +1,212 @@
+const publicQuestions = (questions, practice = false) => questions.map(({ id, prompt, choices, hint }) =>
+  practice ? { id, prompt, choices: [], hint } : { id, prompt, choices });
+const decode = (question) => ({ ...question, choices: JSON.parse(question.choices) });
+const normalize = value => value.toLowerCase().normalize('NFC').trim().replace(/[−–]/g, '-').replace(/\s+/g, ' ');
+function number(value) {
+  const parts = value.replace(/\s+/g, '').replaceAll(',', '.').split('/');
+  if (parts.length > 2 || !parts.every(part => /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(part))) return NaN;
+  return Number(parts[0]) / Number(parts[1] ?? 1);
+}
+function matches(chosen, expected) {
+  if (typeof chosen === 'number') return chosen === expected;
+  if (typeof chosen !== 'string' || typeof expected !== 'string') return false;
+  const left = normalize(chosen);
+  const right = normalize(expected);
+  if (left === right) return true;
+  const a = number(left);
+  const b = number(right);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-10 * Math.max(Math.abs(a), Math.abs(b));
+}
+
+export function assessmentRoutes({ json, fail, field, now }) {
+  function identifier(value) {
+    return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+  }
+
+  async function questionsFor(db, ids) {
+    const placeholders = ids.map(() => '?').join(',');
+    const { results } = await db.prepare(
+      'SELECT * FROM questions WHERE active = 1 AND id IN (' + placeholders + ')'
+    ).bind(...ids).all();
+    const byId = new Map(results.map(question => [question.id, decode(question)]));
+    return ids.map(id => byId.get(id)).filter(Boolean);
+  }
+
+  function grade(questions, answers) {
+    return questions.map(question => {
+      const chosen = Object.hasOwn(answers, question.id) ? answers[question.id] : null;
+      const correct = question.choices.length ? question.correct : question.short_answer;
+      return { ...question, chosen, isCorrect: matches(chosen, correct) };
+    });
+  }
+
+  function readAnswers(data, questions) {
+    const answers = data.answers;
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) fail(400, 'Câu trả lời không hợp lệ.');
+    const byId = new Map(questions.map(question => [question.id, question]));
+    for (const [id, choice] of Object.entries(answers)) {
+      const question = byId.get(id);
+      if (!question || (question.choices.length
+        ? !Number.isInteger(choice) || choice < 0 || choice >= question.choices.length
+        : typeof choice !== 'string' || choice.length > 200)) fail(400, 'Câu trả lời không hợp lệ.');
+    }
+    return answers;
+  }
+
+  async function manage(db, path, method, data) {
+    if (path === '/api/admin/questions') {
+      if (method === 'GET') {
+        const { results } = await db.prepare('SELECT * FROM questions ORDER BY topic, rowid').all();
+        return json(results.map(decode));
+      }
+      const id = data.id || crypto.randomUUID();
+      const short = data.type === 'short';
+      if (!identifier(id) || ![1, 2, 3].includes(data.level) || typeof data.practice !== 'boolean' ||
+          (!short && (!Array.isArray(data.choices) || data.choices.length !== 4 ||
+          data.choices.some(choice => typeof choice !== 'string' || !choice.trim() || choice.length > 300) ||
+          new Set(data.choices.map(choice => choice.trim())).size !== 4 ||
+          !Number.isInteger(data.correct) || data.correct < 0 || data.correct > 3)) ||
+          typeof data.active !== 'boolean') fail(400, 'Cần bốn phương án khác nhau và một đáp án đúng.');
+      const shortAnswer = field(data, 'short_answer', short || data.practice ? 1 : 0, 200);
+      if (data.practice && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
+        WHERE json_each.value = ? LIMIT 1`).bind(id).first()) {
+        fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng cho luyện tập.');
+      }
+      await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET topic = excluded.topic, prompt = excluded.prompt,
+        choices = excluded.choices, correct = excluded.correct, explanation = excluded.explanation,
+        active = excluded.active, level = excluded.level, short_answer = excluded.short_answer,
+        hint = excluded.hint, practice = excluded.practice`)
+        .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, 1000),
+          JSON.stringify(short ? [] : data.choices.map(choice => choice.trim())), short ? 0 : data.correct,
+          field(data, 'explanation', 1, 1500), Number(data.active), data.level, shortAnswer || null,
+          field(data, 'hint', 0, 500), Number(data.practice)).run();
+      return json({ id });
+    }
+    if (path === '/api/admin/exams') {
+      if (method === 'GET') {
+        const { results } = await db.prepare('SELECT * FROM exams ORDER BY rowid').all();
+        return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));
+      }
+      const id = data.id || crypto.randomUUID();
+      const { minutes, question_ids: ids, published } = data;
+      if (!identifier(id) || !Number.isInteger(minutes) || minutes < 1 || minutes > 180 ||
+          typeof published !== 'boolean' || !Array.isArray(ids) || ids.length < 1 || ids.length > 50 ||
+          new Set(ids).size !== ids.length || !ids.every(identifier)) fail(400, 'Kiểm tra thời lượng và danh sách câu hỏi.');
+      const questions = await questionsFor(db, ids);
+      if (questions.length !== ids.length || questions.some(question => question.practice)) {
+        fail(400, 'Chọn các câu hỏi đang hoạt động và dành riêng cho kiểm tra.');
+      }
+      await db.prepare(`INSERT INTO exams VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET title = excluded.title, minutes = excluded.minutes,
+        question_ids = excluded.question_ids, published = excluded.published`)
+        .bind(id, field(data, 'title', 1, 150), minutes, JSON.stringify(ids), Number(published)).run();
+      return json({ id });
+    }
+    if (path === '/api/admin/results' && method === 'GET') {
+      const { results } = await db.prepare(`SELECT a.title, a.score, json_array_length(a.questions) AS total,
+        a.submitted_at, s.name, s.class_name FROM attempts a JOIN students s ON s.id = a.student_id
+        WHERE a.submitted_at IS NOT NULL ORDER BY a.submitted_at DESC LIMIT 200`).all();
+      return json(results);
+    }
+  }
+
+  async function student(db, path, method, studentId, data) {
+    if (path === '/api/practice' && method === 'GET') {
+      const { results } = await db.prepare(
+        'SELECT topic, level, COUNT(*) AS total FROM questions WHERE active = 1 AND practice = 1 GROUP BY topic, level ORDER BY topic, level'
+      ).all();
+      return json(results);
+    }
+    if (path === '/api/practice/start' && method === 'POST') {
+      if (data.lesson_id) {
+        const { results } = await db.prepare(`SELECT q.* FROM questions q JOIN lessons l ON l.id = q.lesson_id
+          WHERE l.id = ? AND l.published = 1 AND q.active = 1 AND q.practice = 1 ORDER BY q.rowid LIMIT 10`)
+          .bind(field(data, 'lesson_id', 1, 64)).all();
+        return json(publicQuestions(results.map(decode)));
+      }
+      if (![1, 2, 3].includes(data.level)) fail(400, 'Chọn mức độ luyện tập.');
+      const { results } = await db.prepare(`SELECT * FROM questions WHERE topic = ? AND level = ?
+        AND active = 1 AND practice = 1 ORDER BY rowid LIMIT 10`)
+        .bind(field(data, 'topic', 1, 100), data.level).all();
+      return json(publicQuestions(results.map(decode), true));
+    }
+    if (path === '/api/practice/check' && method === 'POST') {
+      const ids = data.ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 10 || !ids.every(identifier) ||
+          new Set(ids).size !== ids.length) fail(400, 'Danh sách câu hỏi không hợp lệ.');
+      const questions = (await questionsFor(db, ids)).filter(question => question.practice)
+        .map(question => data.short ? { ...question, choices: [] } : question);
+      if (questions.length !== ids.length) fail(409, 'Câu hỏi đã thay đổi. Em hãy bắt đầu lượt luyện mới.');
+      return json(grade(questions, readAnswers(data, questions)));
+    }
+    if (path === '/api/exams' && method === 'GET') {
+      const { results } = await db.prepare(`SELECT id, title, minutes, json_array_length(question_ids) AS total,
+        NULL AS attempt_id FROM exams WHERE published = 1
+        UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id
+        FROM attempts WHERE student_id = ? AND submitted_at IS NULL`).bind(studentId).all();
+      const history = await db.prepare(`SELECT id, title, score, json_array_length(questions) AS total, submitted_at
+        FROM attempts WHERE student_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 50`).bind(studentId).all();
+      const openExams = new Set(results.filter(row => row.attempt_id).map(row => row.id));
+      return json({ exams: results.filter(row => row.attempt_id || !openExams.has(row.id)), history: history.results });
+    }
+    if (path === '/api/exams/start' && method === 'POST') {
+      const id = field(data, 'id', 1, 64);
+      let attempt = await db.prepare('SELECT * FROM attempts WHERE student_id = ? AND exam_id = ? AND submitted_at IS NULL')
+        .bind(studentId, id).first();
+      if (!attempt) {
+        const exam = await db.prepare('SELECT * FROM exams WHERE id = ? AND published = 1').bind(id).first();
+        if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
+        const ids = JSON.parse(exam.question_ids);
+        const questions = await questionsFor(db, ids);
+        if (questions.length !== ids.length || questions.some(question => question.practice)) {
+          fail(409, 'Đề kiểm tra đang được cập nhật.');
+        }
+        await db.prepare(`INSERT INTO attempts (id, student_id, exam_id, title, questions, deadline)
+          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(student_id, exam_id) WHERE submitted_at IS NULL DO NOTHING`)
+          .bind(crypto.randomUUID(), studentId, id, exam.title, JSON.stringify(questions), now() + exam.minutes * 60).run();
+        attempt = await db.prepare('SELECT * FROM attempts WHERE student_id = ? AND exam_id = ? AND submitted_at IS NULL')
+          .bind(studentId, id).first();
+        if (!attempt) fail(409, 'Lượt kiểm tra vừa được nộp. Hãy tải lại danh sách.');
+      }
+      const { title, deadline } = attempt;
+      return json({ id: attempt.id, title, deadline, serverTime: now(), draft: JSON.parse(attempt.draft),
+        questions: publicQuestions(JSON.parse(attempt.questions)) });
+    }
+    if (['/api/exams/submit', '/api/exams/draft'].includes(path) && method === 'POST') {
+      const id = field(data, 'id', 1, 64);
+      let attempt = await db.prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?').bind(id, studentId).first();
+      if (!attempt) fail(404, 'Không tìm thấy lượt kiểm tra.');
+      const questions = JSON.parse(attempt.questions);
+      if (path === '/api/exams/draft') {
+        const answers = readAnswers(data, questions);
+        const result = await db.prepare(`UPDATE attempts SET draft = ?
+          WHERE id = ? AND student_id = ? AND submitted_at IS NULL AND deadline > ?`)
+          .bind(JSON.stringify(answers), id, studentId, now()).run();
+        return json({ saved: Boolean(result.meta.changes) });
+      }
+      if (attempt.submitted_at === null) {
+        const receivedAt = now();
+        const answers = receivedAt < attempt.deadline ? readAnswers(data, questions) : JSON.parse(attempt.draft);
+        const graded = grade(questions, answers);
+        const choiceTotal = graded.filter(question => question.choices.length).length;
+        const shortTotal = graded.length - choiceTotal;
+        const choiceCorrect = graded.filter(question => question.isCorrect && question.choices.length).length;
+        const shortCorrect = graded.filter(question => question.isCorrect && !question.choices.length).length;
+        const points = choiceTotal && shortTotal
+          ? 4 * choiceCorrect / choiceTotal + 6 * shortCorrect / shortTotal
+          : 10 * (choiceCorrect + shortCorrect) / graded.length;
+        const score = Math.round(points * 100) / 100;
+        attempt = await db.prepare(`UPDATE attempts SET answers = ?, score = ?, submitted_at = ?
+          WHERE id = ? AND student_id = ? AND submitted_at IS NULL RETURNING *`)
+          .bind(JSON.stringify(answers), score, receivedAt, id, studentId).first() ||
+          await db.prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?').bind(id, studentId).first();
+      }
+      // Exam answers stay private while the bank is reused across assessments.
+      return json({ score: attempt.score, total: questions.length });
+    }
+  }
+
+  return { manage, student };
+}

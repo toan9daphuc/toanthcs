@@ -1,3 +1,5 @@
+import { searchText, setupClassroom } from './classroom.mjs';
+
 const el = (id) => document.getElementById(id);
 const role = document.body.dataset.role;
 let lessons = [];
@@ -56,6 +58,7 @@ function show(value) {
   el('workspace').hidden = !session;
   el('logout').hidden = !session;
   if (!session) {
+    classroom.reset();
     el('login-form').reset();
     selected = null;
     lessons = [];
@@ -78,7 +81,7 @@ async function openWorkspace(value) {
   if (value.role !== role) return show(null);
   show(value);
   if (role === 'admin') {
-    await Promise.all([loadStudents(), loadManagedLessons()]);
+    await Promise.all([loadStudents(), loadManagedLessons(), classroom.load()]);
   } else {
     el('greeting').textContent = 'Chào ' + value.name;
     el('class-name').textContent = 'Lớp ' + value.class_name;
@@ -91,14 +94,7 @@ async function loadLessons() {
   if (!session) return;
   lessons = result;
   el('progress').textContent = lessons.filter(lesson => lesson.completed_at).length + '/' + lessons.length + ' bài đã hoàn thành';
-  el('lessons').replaceChildren(...lessons.map(lesson => {
-    const tile = button('', () => selectLesson(lesson), 'lesson-tile');
-    tile.setAttribute('aria-pressed', String(selected?.id === lesson.id));
-    tile.append(node('small', lesson.topic), node('strong', lesson.title),
-      node('small', lesson.completed_at ? 'Đã hoàn thành' : 'Chưa hoàn thành'));
-    return tile;
-  }));
-  if (!lessons.length) el('lessons').append(node('p', 'Chưa có bài học được công bố.', 'muted'));
+  renderCatalog();
   const current = lessons.find(lesson => lesson.id === selected?.id);
   if (current) {
     selected = current;
@@ -108,20 +104,56 @@ async function loadLessons() {
     el('lesson-detail').hidden = true;
   }
 }
+function renderCatalog() {
+  const term = searchText(el('lesson-search').value);
+  const volume = el('lesson-volume').value;
+  const filtered = lessons.filter(lesson => (!volume || String(lesson.volume) === volume) &&
+    searchText([lesson.label, lesson.title, lesson.topic].join(' ')).includes(term));
+  const groups = new Map();
+  for (const lesson of filtered) {
+    const heading = [lesson.volume && 'Tập ' + lesson.volume, lesson.topic].filter(Boolean).join(' · ');
+    if (!groups.has(heading)) groups.set(heading, []);
+    groups.get(heading).push(lesson);
+  }
+  el('lesson-count').textContent = filtered.length + ' bài học, ôn tập và thực hành';
+  el('lessons').replaceChildren(...Array.from(groups.entries(), ([heading, entries], index) => {
+    const section = node('details', '', 'chapter');
+    section.open = index === 0 || Boolean(term);
+    section.append(node('summary', heading));
+    for (const lesson of entries) {
+      const row = node('div', '', 'course-row');
+      const info = node('div');
+      info.append(node('small', [lesson.label, lesson.completed_at && 'Đã hoàn thành'].filter(Boolean).join(' · ')),
+        node('strong', lesson.title));
+      const open = button('Mở bài');
+      open.setAttribute('aria-label', 'Mở ' + lesson.title);
+      open.onclick = queued(open, () => selectLesson(lesson));
+      row.append(info, open);
+      section.append(row);
+    }
+    return section;
+  }));
+  if (!filtered.length) el('lessons').append(node('p', 'Không tìm thấy bài học phù hợp.', 'muted'));
+}
 function selectLesson(lesson) {
   selected = lesson;
-  for (const [index, tile] of Array.from(el('lessons').children).entries()) {
-    tile.setAttribute('aria-pressed', String(lessons[index].id === selected.id));
-  }
   el('tutor').reset();
   el('answer').textContent = '';
+  const exercise = classroom.lesson(lesson);
   renderLesson();
   el('lesson-title').focus();
+  return exercise;
 }
 function renderLesson() {
-  el('lesson-detail').hidden = false;
   el('lesson-title').textContent = selected.title;
-  el('lesson-content').textContent = selected.content;
+  el('lesson-content').replaceChildren(...selected.content.split(/\n{2,}/).map(block => {
+    const section = node('section');
+    const [title, ...lines] = block.split('\n');
+    if (['Lý thuyết', 'Ví dụ có lời giải', 'Vận dụng'].includes(title)) {
+      section.append(node('h3', title), node('p', lines.join('\n')));
+    } else section.append(node('p', block));
+    return section;
+  }));
   el('complete').hidden = Boolean(selected.completed_at);
 }
 function record(title, details, control) {
@@ -158,11 +190,12 @@ function editLesson(lesson, focus = false) {
   const form = el('lesson-form');
   form.reset();
   form.elements.id.value = lesson?.id || '';
-  for (const key of ['title', 'topic', 'content']) form.elements[key].value = lesson?.[key] || '';
+  for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   form.elements.published.checked = Boolean(lesson?.published);
   el('new-lesson').hidden = !lesson;
   if (focus) form.elements.title.focus();
 }
+const classroom = setupClassroom({ el, api, node, button, onSubmit, queued, status });
 onSubmit('login-form', async (data, form) => {
   await api(role === 'admin' ? 'admin/login' : 'login', data);
   form.reset();
@@ -188,6 +221,8 @@ if (role === 'admin') {
   });
   el('new-lesson').addEventListener('click', () => editLesson(null, true));
 } else {
+  el('lesson-search').addEventListener('input', renderCatalog);
+  el('lesson-volume').addEventListener('change', renderCatalog);
   el('show-register').addEventListener('click', () => showRegistration(true));
   el('show-login').addEventListener('click', () => showRegistration(false));
   onSubmit('register-form', async (data, form) => {

@@ -41,10 +41,48 @@
 <input type="hidden" name="id">
 <label>Tên bài<input name="title" maxlength="150" required></label>
 <label>Chủ đề<input name="topic" maxlength="100" required></label>
+<div class="fields"><label>Tập sách<select name="volume"><option value="">Chưa xếp tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
+<label>Thứ tự<input type="number" name="position" min="1" max="9999"></label></div>
+<label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
 <label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
 <label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
 <div class="actions"><button class="primary">Lưu bài học</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button></div>
 </form><ul id="manage-lessons" class="record-list"></ul></section>
+</div>
+<div class="admin-grid assessment-admin">
+<section class="panel"><h2>Ngân hàng câu hỏi</h2>
+<form id="question-form">
+<input name="id" type="hidden">
+<label>Chuyên đề<input name="topic" maxlength="100" required></label>
+<label>Câu hỏi<textarea name="prompt" maxlength="1000" required></textarea></label>
+<label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
+<div id="question-options" class="control-group">
+<label>Phương án A<input name="choice0" maxlength="300"></label>
+<label>Phương án B<input name="choice1" maxlength="300"></label>
+<label>Phương án C<input name="choice2" maxlength="300"></label>
+<label>Phương án D<input name="choice3" maxlength="300"></label>
+<label>Phương án đúng<select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
+</div>
+<label>Đáp án ngắn (khi có trả lời ngắn hoặc dùng để luyện tập)<input name="short_answer" maxlength="200"></label>
+<label>Mức độ<select name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
+<label>Gợi ý<input name="hint" maxlength="500"></label>
+<label>Lời giải<textarea name="explanation" maxlength="1500" required></textarea></label>
+<label class="check"><input type="checkbox" name="practice"> Dùng cho luyện tập</label>
+<label class="check"><input type="checkbox" name="active" checked> Đang hoạt động</label>
+<div class="actions"><button class="primary">Lưu câu hỏi</button><button id="new-question" class="quiet" type="button">Câu hỏi mới</button></div>
+</form>
+<label>Tìm trong ngân hàng<input id="question-search" type="search"></label>
+<ul id="question-records" class="record-list"></ul></section>
+<section class="panel"><h2>Đề kiểm tra</h2>
+<form id="exam-form">
+<input name="id" type="hidden">
+<label>Tên đề<input name="title" maxlength="150" required></label>
+<label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="180" value="45" required></label>
+<fieldset><legend>Câu hỏi dành riêng cho kiểm tra</legend><div id="exam-question-list" class="question-picker"></div></fieldset>
+<label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
+<div class="actions"><button class="primary">Lưu đề</button><button id="new-exam" class="quiet" type="button">Đề mới</button></div>
+</form><ul id="exam-records" class="record-list"></ul>
+<h3>Kết quả kiểm tra gần đây</h3><ul id="exam-results" class="record-list"></ul></section>
 </div>
 </section>
 </main>

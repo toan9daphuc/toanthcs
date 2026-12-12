@@ -1,0 +1,385 @@
+import { setupBoard } from './board.mjs';
+
+export function setupClassroom({ el, api, node, button, onSubmit, queued, status }) {
+  let generation = 0;
+
+  if (document.body.dataset.role === 'admin') {
+    const form = el('question-form');
+    const examForm = el('exam-form');
+    let questions = [];
+    let exams = [];
+    let editingExam = null;
+
+    function editQuestion(question) {
+      form.reset();
+      for (const key of ['id', 'topic', 'prompt', 'explanation', 'hint', 'short_answer', 'correct', 'level']) {
+        if (question) form.elements[key].value = question[key] ?? '';
+      }
+      form.elements.type.value = question && !question.choices.length ? 'short' : 'choice';
+      for (let i = 0; i < 4; i++) form.elements['choice' + i].value = question?.choices[i] ?? '';
+      form.elements.active.checked = question ? Boolean(question.active) : true;
+      form.elements.practice.checked = Boolean(question?.practice);
+      el('question-options').hidden = form.elements.type.value === 'short';
+    }
+
+    function editExam(exam) {
+      examForm.reset();
+      editingExam = exam;
+      for (const key of ['id', 'title', 'minutes']) if (exam) examForm.elements[key].value = exam[key];
+      examForm.elements.published.checked = Boolean(exam?.published);
+      const selected = exam?.question_ids || [];
+      const ordered = [...selected.map(id => questions.find(q => q.id === id)).filter(Boolean),
+        ...questions.filter(q => !selected.includes(q.id))];
+      el('exam-question-list').replaceChildren(...ordered.filter(q => (!q.practice && q.active) || selected.includes(q.id))
+        .map(q => {
+          const label = node('label', '', 'check');
+          const input = node('input');
+          input.type = 'checkbox';
+          input.name = 'question_ids';
+          input.value = q.id;
+          input.checked = selected.includes(q.id);
+          label.append(input, node('span', q.prompt + (q.active && !q.practice ? '' : ' (không khả dụng)')));
+          return label;
+        }));
+    }
+
+    function row(title, description, action) {
+      const item = node('li');
+      const info = node('div');
+      info.append(node('strong', title), node('small', description));
+      item.append(info);
+      if (action) item.append(action);
+      return item;
+    }
+
+    function renderBank() {
+      const query = searchText(el('question-search').value);
+      el('question-records').replaceChildren(...questions.filter(q => searchText(q.topic + ' ' + q.prompt).includes(query))
+        .map(q => row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') + (q.active ? '' : ' · Đã ẩn'),
+          button('Sửa', () => { editQuestion(q); form.elements.topic.focus(); }))));
+    }
+
+    async function load() {
+      const current = generation;
+      const result = await Promise.all([api('admin/questions'), api('admin/exams'), api('admin/results')]);
+      if (current !== generation) return;
+      [questions, exams] = result;
+      renderBank();
+      editExam(exams.find(exam => exam.id === editingExam?.id));
+      el('exam-records').replaceChildren(...exams.map(exam =>
+        row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
+          (exam.published ? 'Đã công bố' : 'Bản nháp'),
+          button('Sửa', () => { editExam(exam); examForm.elements.title.focus(); }))));
+      el('exam-results').replaceChildren(...result[2].map(entry =>
+        row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+    }
+
+    el('question-search').addEventListener('input', renderBank);
+    form.elements.type.addEventListener('change', () => { el('question-options').hidden = form.elements.type.value === 'short'; });
+    el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
+    el('new-exam').onclick = () => { editExam(); examForm.elements.title.focus(); };
+    onSubmit('question-form', async data => {
+      await api('admin/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, data.choice3],
+        correct: Number(data.correct), level: Number(data.level), active: form.elements.active.checked,
+        practice: form.elements.practice.checked });
+      editQuestion();
+      await load();
+      status('Đã lưu câu hỏi.');
+    });
+    onSubmit('exam-form', async data => {
+      await api('admin/exams', { ...data, minutes: Number(data.minutes), published: examForm.elements.published.checked,
+        question_ids: new FormData(examForm).getAll('question_ids') });
+      editExam();
+      await load();
+      status('Đã lưu đề kiểm tra.');
+    });
+    return { load, reset() {
+      generation++;
+      questions = [];
+      exams = [];
+      el('question-search').value = '';
+      editQuestion();
+      editExam();
+      for (const id of ['question-records', 'exam-records', 'exam-results']) el(id).replaceChildren();
+    } };
+  }
+
+  const board = setupBoard(el);
+  let attempt = null;
+  let examForm = null;
+  let timer = null;
+  let draftTimer = null;
+  let saving = Promise.resolve();
+  let view = 'catalog';
+  let practiceTopics = [];
+  let lessonRequest = 0;
+
+  function answers(form) {
+    return Object.fromEntries(Array.from(new FormData(form)).filter(([, value]) => value.trim())
+      .map(([id, value]) => [id, form.elements[id].type === 'text' ? value.trim() : Number(value)]));
+  }
+
+  function quiz(questions, draft = {}) {
+    const form = node('form');
+    questions.forEach((question, index) => {
+      const fieldset = node('fieldset', '', 'quiz-question');
+      const legend = node('legend', (index + 1) + '. ' + question.prompt);
+      fieldset.append(legend);
+      if (question.choices.length) {
+        question.choices.forEach((choice, choiceIndex) => {
+          const label = node('label', '', 'check quiz-option');
+          const input = node('input');
+          input.type = 'radio';
+          input.name = question.id;
+          input.value = choiceIndex;
+          input.checked = draft[question.id] === choiceIndex;
+          label.append(input, node('span', String.fromCharCode(65 + choiceIndex) + '. ' + choice));
+          fieldset.append(label);
+        });
+      } else {
+        const label = node('label', 'Đáp án ngắn');
+        const input = node('input');
+        input.name = question.id;
+        input.type = 'text';
+        input.maxLength = 200;
+        input.autocomplete = 'off';
+        input.value = draft[question.id] ?? '';
+        label.append(input);
+        fieldset.append(label);
+      }
+      if (question.hint) {
+        const hint = node('details');
+        hint.append(node('summary', 'Gợi ý làm bài'), node('p', question.hint));
+        fieldset.append(hint);
+      }
+      form.append(fieldset);
+    });
+    return form;
+  }
+
+  function practice(target, questions, short) {
+    target.replaceChildren();
+    if (!questions.length) {
+      target.append(node('p', 'Chưa có bài tập cho lựa chọn này.', 'muted'));
+      return;
+    }
+    const form = quiz(questions);
+    const result = node('div');
+    result.setAttribute('aria-live', 'polite');
+    if (short) {
+      const label = node('label', 'Cách làm của em');
+      const notes = node('textarea');
+      notes.rows = 3;
+      label.append(notes);
+      form.prepend(label);
+    }
+    const submit = button('Kiểm tra đáp án', null, 'primary');
+    submit.type = 'submit';
+    const actions = node('div', '', 'actions');
+    actions.append(submit, button('Làm lại', () => { form.reset(); result.replaceChildren(); }));
+    form.append(actions, result);
+    form.addEventListener('submit', queued(submit, async () => {
+      const graded = await api('practice/check', { ids: questions.map(q => q.id), answers: answers(form), short });
+      result.replaceChildren(...graded.map((q, i) => node('p',
+        (i + 1) + '. ' + (q.isCorrect ? 'Đúng' : 'Đáp án: ' + (q.choices.length ? q.choices[q.correct] : q.short_answer)) +
+        ' · ' + q.explanation)));
+    }));
+    target.append(form);
+  }
+
+  function options() {
+    const levels = new Set(practiceTopics.filter(row => row.topic === el('practice-topic').value).map(row => row.level));
+    for (const option of el('practice-level').options) option.disabled = !levels.has(Number(option.value));
+    if (!levels.has(Number(el('practice-level').value))) el('practice-level').value = levels.values().next().value ?? '';
+  }
+
+  async function loadPractice() {
+    const current = generation;
+    practiceTopics = await api('practice');
+    if (current !== generation) return;
+    const topic = el('practice-topic');
+    const previous = topic.value;
+    topic.replaceChildren(...Array.from(new Set(practiceTopics.map(row => row.topic)), name => node('option', name)));
+    if (Array.from(topic.options).some(option => option.value === previous)) topic.value = previous;
+    options();
+  }
+
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    if (!attempt || !examForm) return saving;
+    const id = attempt.id;
+    const data = answers(examForm);
+    const current = generation;
+    saving = saving.catch(() => {}).then(() => {
+      if (current !== generation || attempt?.id !== id) return;
+      return api('exams/draft', { id, answers: data });
+    });
+    return saving;
+  }
+
+  async function submitExam() {
+    const active = attempt;
+    if (!active || active.submitting) return;
+    active.submitting = true;
+    const data = answers(examForm);
+    clearInterval(timer);
+    clearTimeout(draftTimer);
+    try {
+      const result = await api('exams/submit', { id: active.id, answers: data });
+      if (attempt !== active) return;
+      attempt = null;
+      examForm = null;
+      await loadExams();
+      status('Đã nộp bài · ' + result.score + '/10 điểm.');
+    } catch (error) {
+      if (attempt === active) active.submitting = false;
+      throw error;
+    }
+  }
+
+  function renderAttempt(data) {
+    const work = el('exam-work');
+    work.hidden = false;
+    el('exam-list').hidden = true;
+    const clock = node('p', '', 'progress');
+    const answered = node('p', '', 'muted');
+    const remaining = performance.now() + (data.deadline - data.serverTime) * 1000;
+    const sorted = [...data.questions.filter(q => q.choices.length), ...data.questions.filter(q => !q.choices.length)];
+    const form = quiz(sorted, data.draft);
+    if (sorted.some(q => q.choices.length)) form.prepend(node('h3', 'Phần I · Trắc nghiệm'));
+    const shortIndex = sorted.findIndex(q => !q.choices.length);
+    if (shortIndex >= 0) form.querySelectorAll('fieldset')[shortIndex].before(node('h3',
+      shortIndex ? 'Phần II · Trả lời ngắn' : 'Trả lời ngắn'));
+    attempt = data;
+    examForm = form;
+    const submit = button('Nộp bài kiểm tra', null, 'primary');
+    submit.type = 'submit';
+    form.append(submit);
+    form.addEventListener('submit', queued(submit, submitExam));
+    function updateAnswered() {
+      answered.textContent = 'Đã trả lời ' + Object.keys(answers(form)).length + '/' + sorted.length + ' câu';
+    }
+    updateAnswered();
+    form.addEventListener('input', () => {
+      updateAnswered();
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(() => saveDraft().catch(error => status(error.message, true)), 350);
+    });
+    work.replaceChildren(node('h3', data.title), clock, answered,
+      button('Về danh sách đề', () => { work.hidden = true; el('exam-list').hidden = false; saveDraft().catch(error => status(error.message, true)); }),
+      form);
+    clearInterval(timer);
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((remaining - performance.now()) / 1000));
+      clock.textContent = 'Còn ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      if (!seconds) submitExam().catch(error => {
+        el('exams').hidden = false;
+        work.hidden = false;
+        status(error.message, true);
+      });
+    };
+    timer = setInterval(tick, 250);
+    tick();
+  }
+
+  async function loadExams() {
+    const current = generation;
+    const { exams, history } = await api('exams');
+    if (current !== generation) return;
+    const list = el('exam-list');
+    const rows = exams.map(exam => {
+      const row = node('div', '', 'course-row');
+      const details = node('div');
+      details.append(node('strong', exam.title), node('small', (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + ' câu'));
+      const control = button(exam.attempt_id ? 'Tiếp tục' : 'Bắt đầu làm bài');
+      control.onclick = queued(control, async () => {
+        if (attempt?.id === exam.attempt_id) {
+          el('exam-work').hidden = false;
+          list.hidden = true;
+          return;
+        }
+        if (attempt) throw new Error('Hãy nộp đề đang làm trước khi bắt đầu đề khác.');
+        const current = generation;
+        const data = await api('exams/start', { id: exam.id });
+        if (current === generation) renderAttempt(data);
+      });
+      row.append(details, control);
+      return row;
+    });
+    list.replaceChildren(node('p', exams.length ? 'Đồng hồ bắt đầu khi em mở đề.' : 'Chưa có đề được công bố.'), ...rows);
+    if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry =>
+      node('p', entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+    if (!attempt) {
+      el('exam-work').replaceChildren();
+      el('exam-work').hidden = true;
+      list.hidden = false;
+    }
+  }
+
+  function switchView(target) {
+    view = target;
+    for (const panel of ['catalog', 'lesson-detail', 'practice', 'exams']) el(panel).hidden = panel !== target;
+    for (const tab of document.querySelectorAll('[data-view]')) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.view === target || (target === 'lesson-detail' && tab.dataset.view === 'catalog')));
+    }
+    if (target !== 'lesson-detail') window.speechSynthesis?.cancel();
+  }
+
+  for (const tab of document.querySelectorAll('[data-view]')) tab.onclick = queued(tab, async () => {
+    switchView(tab.dataset.view);
+    if (view === 'practice') await loadPractice();
+    if (view === 'exams') await loadExams();
+  });
+  el('back-lessons').onclick = () => { switchView('catalog'); el('lesson-search').focus(); };
+  el('practice-topic').onchange = options;
+  onSubmit('practice-form', async ({ topic, level }) => {
+    const current = generation;
+    const questions = await api('practice/start', { topic, level: Number(level) });
+    if (current === generation) practice(el('practice-work'), questions, true);
+  });
+  el('listen').onclick = () => {
+    if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', true);
+    window.speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(el('lesson-title').textContent + '. ' + el('lesson-content').textContent);
+    speech.lang = 'vi-VN';
+    window.speechSynthesis.speak(speech);
+  };
+  el('stop-listening').onclick = () => window.speechSynthesis?.cancel();
+  switchView('catalog');
+
+  return {
+    reset() {
+      generation++;
+      lessonRequest++;
+      clearTimeout(draftTimer);
+      clearInterval(timer);
+      attempt = null;
+      examForm = null;
+      practiceTopics = [];
+      switchView('catalog');
+      board.reset();
+      el('lesson-search').value = '';
+      el('lesson-volume').value = '';
+      for (const id of ['lesson-content', 'lesson-exercise', 'practice-work', 'exam-list', 'exam-work']) el(id).replaceChildren();
+    },
+    async lesson(lesson) {
+      const request = ++lessonRequest;
+      switchView('lesson-detail');
+      const target = el('lesson-exercise');
+      target.replaceChildren();
+      const questions = await api('practice/start', { lesson_id: lesson.id });
+      if (request !== lessonRequest || view !== 'lesson-detail' || !questions.length) return;
+      const section = node('div');
+      target.append(node('h3', 'Luyện tập'), section);
+      practice(section, questions, false);
+    }
+  };
+}
+
+export function searchText(value) {
+  return value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd').trim();
+}
+
+function date(seconds) {
+  return new Date(seconds * 1000).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
