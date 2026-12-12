@@ -144,7 +144,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     const current = generation;
     busy = true;
     updateControls();
-    status('Gemini đang đọc tài liệu và soạn lời giải. Quá trình này có thể mất khoảng một phút.');
+    status('Gemini đang đọc tài liệu và soạn lời giải. Quá trình này có thể mất khoảng một phút.', 'progress');
     try {
       const params = new URLSearchParams({ filename: file.name, kind, count });
       const result = await api(base + '/generate?' + params, file.slice(0, file.size, mime));

@@ -58,7 +58,6 @@ export function setupAdmin({ el, api, node, button, queued, onSubmit, status, re
     editing = { group, id: account.id };
     const form = el('account-edit');
     form.reset();
-    el('account-error').textContent = '';
     form.elements.name.value = account.name;
     form.elements.class_name.value = account.class_name || '';
     form.elements.class_name.required = group === 'students';
@@ -137,14 +136,7 @@ export function setupAdmin({ el, api, node, button, queued, onSubmit, status, re
     const { group, id } = editing;
     if (!data.password) delete data.password;
     if (group !== 'students') delete data.class_name;
-    el('account-error').textContent = '';
-    try {
-      await api('admin/' + group + '/' + id, data);
-    } catch (error) {
-      if (error.status === 401) throw error;
-      el('account-error').textContent = error.message;
-      return;
-    }
+    await api('admin/' + group + '/' + id, data);
     dialog.close();
     await Promise.all([loadAccounts(group), loadContent()]);
     status('Đã cập nhật tài khoản.');

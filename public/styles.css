@@ -44,8 +44,30 @@ button:disabled { opacity: .65; cursor: wait; }
 .quiet { background: #edf2fc; color: #183b7f; border-color: #dbe5f8; }
 :focus-visible { outline: 3px solid #d78218; outline-offset: 3px; }
 .muted { color: var(--muted); margin: 0; }
-#status { border-left: 4px solid #23458a; background: #e9effb; border-radius: 5px; padding: 12px 15px; }
-#status[data-error="true"] { border-color: #a5222c; background: #ffebed; color: #891f31; }
+.notification {
+  --notification-accent: #176342;
+  background: #ecf9f1;
+  color: #192747;
+  position: fixed;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+  z-index: 10;
+  width: min(430px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 0;
+  padding: 14px 58px 14px 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--notification-accent);
+  border-inline-start-width: 5px;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #101d3533;
+}
+.notification[data-kind="error"] { --notification-accent: #a5222c; background: #ffebed; }
+.notification[data-kind="progress"] { --notification-accent: #23458a; background: #e9effb; }
+.notification strong { display: block; color: var(--notification-accent); }
+.notification p { margin: 2px 0 0; }
+.notification button { position: absolute; inset: 6px 6px auto auto; width: 44px; height: 44px; padding: 0; font-size: 1.45rem; }
+.notification-announcement { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 15px; flex-wrap: wrap; margin-bottom: 24px; }
 .progress { background: #dde8fc; color: #143878; padding: 9px 15px; border-radius: 8px; font-weight: 700; }
 .lesson-grid, .admin-grid { display: grid; gap: 15px; }
@@ -134,7 +156,6 @@ select {
 .exam-picker-row .actions { flex-shrink: 0; }
 dialog { width: min(440px, calc(100% - 24px)); border: 1px solid var(--border); border-radius: 12px; padding: 22px; color: inherit; }
 dialog::backdrop { background: #101d3580; }
-#account-error { color: #891f31; }
 
 .document-review { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
 .document-editor { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr); gap: 18px; margin-block: 18px; }

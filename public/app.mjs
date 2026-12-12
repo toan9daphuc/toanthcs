@@ -19,11 +19,40 @@ async function api(path, data) {
   }
   return response.json();
 }
-function status(message = '', error = false) {
-  const target = el('status');
-  target.textContent = message;
-  target.dataset.error = String(error);
-  target.hidden = !message;
+const notification = node('div', '', 'notification');
+const notificationTitle = node('strong');
+const notificationMessage = node('p');
+const closeNotification = button('×', () => status());
+closeNotification.setAttribute('aria-label', 'Đóng thông báo');
+notification.hidden = true;
+notification.setAttribute('popover', 'manual');
+notification.append(notificationTitle, notificationMessage, closeNotification);
+const statusAnnouncement = node('p', '', 'notification-announcement');
+statusAnnouncement.setAttribute('role', 'status');
+const errorAnnouncement = node('p', '', 'notification-announcement');
+errorAnnouncement.setAttribute('role', 'alert');
+document.body.append(notification, statusAnnouncement, errorAnnouncement);
+document.addEventListener('close', event => {
+  if (notification.parentElement === event.target) status();
+}, true);
+
+function status(message = '', kind = 'success') {
+  notification.hidePopover?.();
+  notification.hidden = !message;
+  statusAnnouncement.textContent = '';
+  errorAnnouncement.textContent = '';
+  if (!message) return;
+
+  const dialog = document.querySelector('dialog[open]');
+  const container = dialog || document.body;
+  if (notification.parentElement !== container) container.append(notification);
+  notification.dataset.kind = kind;
+  notificationTitle.textContent = { success: 'Thành công', error: 'Có lỗi xảy ra', progress: 'Đang xử lý' }[kind];
+  notificationMessage.textContent = message;
+  notification.showPopover?.();
+  const announcement = kind === 'error' ? errorAnnouncement : statusAnnouncement;
+  if (announcement.parentElement !== container) container.append(announcement);
+  announcement.textContent = message;
 }
 function queued(button, operation, after) {
   return async (event) => {
@@ -34,7 +63,7 @@ function queued(button, operation, after) {
     try { await operation(); }
     catch (error) {
       if (error.status === 401 && session) show(null);
-      status(error.message, true);
+      status(error.message, 'error');
     } finally {
       button.disabled = false;
       after?.();
@@ -365,5 +394,5 @@ function showRegistration(visible) {
 try {
   await openWorkspace(await api('session'));
 } catch (error) {
-  if (error.status !== 401) status(error.message, true);
+  if (error.status !== 401) status(error.message, 'error');
 }

@@ -426,10 +426,10 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
     form.addEventListener('input', () => {
       updateAnswered();
       clearTimeout(draftTimer);
-      draftTimer = setTimeout(() => saveDraft().catch(error => status(error.message, true)), 350);
+      draftTimer = setTimeout(() => saveDraft().catch(error => status(error.message, 'error')), 350);
     });
     work.replaceChildren(node('h3', data.title), clock, answered,
-      button('Về danh sách đề', () => { work.hidden = true; el('exam-list').hidden = false; saveDraft().catch(error => status(error.message, true)); }),
+      button('Về danh sách đề', () => { work.hidden = true; el('exam-list').hidden = false; saveDraft().catch(error => status(error.message, 'error')); }),
       form);
     clearInterval(timer);
     const tick = () => {
@@ -438,7 +438,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       if (!seconds) submitExam().catch(error => {
         el('exams').hidden = false;
         work.hidden = false;
-        status(error.message, true);
+        status(error.message, 'error');
       });
     };
     timer = setInterval(tick, 250);
@@ -528,7 +528,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
     if (current === generation) practice(el('practice-work'), questions, true);
   });
   el('listen').onclick = () => {
-    if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', true);
+    if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', 'error');
     window.speechSynthesis.cancel();
     const script = el('lesson-content').querySelector('[data-narration]') || el('lesson-content');
     const speech = new SpeechSynthesisUtterance(el('lesson-title').textContent + '. ' + script.textContent);
