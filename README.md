@@ -12,6 +12,12 @@ Trong trang giáo viên, mở **Soạn từ tài liệu**, chọn đề thi ho�
 
 Đề trong ngân hàng có thể gồm câu tự luận và vẫn giữ tài liệu gốc. Chức năng tạo đề làm trực tuyến lấy lại các câu trắc nghiệm và trả lời ngắn chấm được tự động. Sau khi xem trước, giáo viên có thể công bố đề trực tuyến như bình thường.
 
+### Ngân hàng Toán 7 trên Google Apps Script
+
+Đề đã duyệt ở ngân hàng Google Apps Script xuất hiện trong mục **Kiểm tra**. Đề gồm các câu trắc nghiệm có bốn lựa chọn A–D, đáp án xác định được và thời lượng từ 1 đến 180 phút có thể làm và chấm trực tuyến. Các đề còn lại có nút **Xem đề**. Chuyển đề đã duyệt vào thùng rác sẽ gỡ đề khỏi danh sách ở lần đồng bộ tiếp theo. Lượt làm đã mở vẫn giữ nội dung tại thời điểm bắt đầu.
+
+Sau khi áp dụng migration và triển khai Worker, đặt cùng một khóa ngẫu nhiên 64 ký tự hex trong Cloudflare Worker secret và Google Apps Script Script Properties, đều tên `EXAM_BANK_KEY`. Thêm [ExamBankSync.gs](integrations/ExamBankSync.gs) vào dự án ngân hàng và chạy `caiDatDongBoDeToan7` bằng tài khoản giáo viên phụ trách để đồng bộ đề hiện có và cài lịch chạy mỗi 5 phút.
+
 ## Chạy trên máy
 
 1. Chạy `pnpm install` bằng Node.js và pnpm.

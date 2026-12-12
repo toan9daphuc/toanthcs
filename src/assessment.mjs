@@ -98,7 +98,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
     if (path === '/api/admin/exams') {
       if (method === 'GET') {
         const { results } = await db.prepare(`SELECT id, title, minutes, question_ids, published, teacher_id, bank_only,
-          (SELECT id FROM document_drafts WHERE exam_id = exams.id) AS document_id FROM exams WHERE (? IS NULL OR teacher_id = ? OR teacher_id IS NULL) ORDER BY rowid`).bind(teacher, teacher).all();
+          (SELECT id FROM document_drafts WHERE exam_id = exams.id) AS document_id FROM exams
+          WHERE bank_revision IS NULL AND (? IS NULL OR teacher_id = ? OR teacher_id IS NULL) ORDER BY rowid`).bind(teacher, teacher).all();
         return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));
       }
       const id = data.id || crypto.randomUUID();
@@ -115,7 +116,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, minutes = excluded.minutes,
         question_ids = excluded.question_ids, published = excluded.published, published_questions = excluded.published_questions
-        WHERE exams.bank_only = 0 AND (? IS NULL OR exams.teacher_id = ?)`)
+        WHERE exams.bank_only = 0 AND exams.bank_revision IS NULL AND (? IS NULL OR exams.teacher_id = ?)`)
         .bind(id, field(data, 'title', 1, 150), minutes, JSON.stringify(ids), Number(published), teacher, published ? JSON.stringify(questions) : null, teacher, teacher).run();
       if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa đề do mình soạn.');
       return json({ id });
@@ -182,21 +183,29 @@ export function assessmentRoutes({ json, fail, field, now }) {
       return json(grade(questions, readAnswers(data, questions)));
     }
     if (path === '/api/exams' && method === 'GET') {
-      const { results } = await db.prepare(`SELECT id, title, minutes, json_array_length(question_ids) AS total,
-        NULL AS attempt_id FROM exams WHERE published = 1 AND bank_only = 0
-        UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id
+      const { results } = await db.prepare(`SELECT id, title, CASE WHEN bank_preview = 0 THEN minutes END AS minutes,
+        json_array_length(question_ids) AS total, NULL AS attempt_id, bank_preview
+        FROM exams WHERE published = 1 AND bank_only = 0
+        UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id, 0
         FROM attempts WHERE student_id = ? AND submitted_at IS NULL`).bind(studentId).all();
       const history = await db.prepare(`SELECT id, title, score, json_array_length(questions) AS total, submitted_at
         FROM attempts WHERE student_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 50`).bind(studentId).all();
       const openExams = new Set(results.filter(row => row.attempt_id).map(row => row.id));
       return json({ exams: results.filter(row => row.attempt_id || !openExams.has(row.id)), history: history.results });
     }
+    if (path === '/api/exams/preview' && method === 'POST') {
+      const id = field(data, 'id', 1, 64);
+      const exam = await db.prepare(`SELECT title, published_questions FROM exams
+        WHERE id = ? AND published = 1 AND bank_only = 0 AND bank_preview = 1`).bind(id).first();
+      if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
+      return json({ title: exam.title, questions: publicQuestions(JSON.parse(exam.published_questions)) });
+    }
     if (path === '/api/exams/start' && method === 'POST') {
       const id = field(data, 'id', 1, 64);
       let attempt = await db.prepare('SELECT * FROM attempts WHERE student_id = ? AND exam_id = ? AND submitted_at IS NULL')
         .bind(studentId, id).first();
       if (!attempt) {
-        const exam = await db.prepare('SELECT * FROM exams WHERE id = ? AND published = 1 AND bank_only = 0').bind(id).first();
+        const exam = await db.prepare('SELECT * FROM exams WHERE id = ? AND published = 1 AND bank_only = 0 AND bank_preview = 0').bind(id).first();
         if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
         const ids = JSON.parse(exam.question_ids);
         const questions = exam.published_questions ? JSON.parse(exam.published_questions) : await questionsFor(db, ids);

@@ -1,5 +1,6 @@
 import { documentRoutes } from './documents.mjs';
 import { assessmentRoutes } from './assessment.mjs';
+import { syncExam } from './exam-bank.mjs';
 
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
@@ -35,9 +36,9 @@ function field(data, key, minimum, maximum, trim = true) {
   if (value.length < minimum || value.length > maximum) fail(400, 'Vui lòng kiểm tra độ dài các trường đã nhập.');
   return value;
 }
-async function body(request) {
+async function body(request, serverRequest = false) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') fail(415, 'Dữ liệu gửi lên phải ở dạng JSON.');
-  if (request.headers.get('origin') !== new URL(request.url).origin) fail(403, 'Yêu cầu phải gửi từ trang này.');
+  if (!serverRequest && request.headers.get('origin') !== new URL(request.url).origin) fail(403, 'Yêu cầu phải gửi từ trang này.');
   const reader = request.body?.getReader();
   if (!reader) fail(400, 'Thiếu dữ liệu.');
   let size = 0;
@@ -47,7 +48,7 @@ async function body(request) {
     const {done, value} = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 100000) {
+    if (size > (serverRequest ? 1200000 : 100000)) {
       await reader.cancel();
       fail(413, 'Dữ liệu quá lớn.');
     }
@@ -298,6 +299,12 @@ async function askTutor(db, env, studentId, data) {
 async function api(request, env, path) {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') fail(405, 'Phương thức không được hỗ trợ.');
+  if (path === '/api/exam-bank/sync' && method === 'POST') {
+    const key = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+    if (!key || !env.EXAM_BANK_KEY || !await equal(key, env.EXAM_BANK_KEY)) fail(403, 'Yêu cầu đồng bộ không hợp lệ.');
+    await syncExam(env.DB, await body(request, true), field, fail);
+    return json({ ok: true });
+  }
   const binaryUpload = path === '/api/teacher/documents/generate';
   const data = method === 'POST' && !binaryUpload ? await body(request) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
