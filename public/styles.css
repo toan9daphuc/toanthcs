@@ -135,13 +135,13 @@ select {
 .assessment-admin form + label { margin-top: 18px; }
 .question-picker, #question-records, #manage-lessons { max-height: 26rem; overflow-y: auto; }
 .question-picker .check { padding-block: 5px; }
-#drawing-board { width: min(970px, calc(100% - 22px)); max-height: 92dvh; color: inherit; border: 1px solid var(--border); border-radius: 16px; padding: clamp(12px, 3vw, 25px); }
+#drawing-board { width: min(576px, calc(100% - 22px)); max-height: 90dvh; color: inherit; border: 1px solid var(--border); border-radius: 16px; padding: clamp(12px, 3vw, 20px); }
 #drawing-board::backdrop { background: #101d35b5; }
 #drawing-board h2 { margin: 0; }
 .board-tools { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
-#board-canvas { display: block; width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--border); touch-action: none; margin-bottom: 15px; }
-.geometry-figure { display: block; max-width: min(100%, 560px); width: 100%; height: auto; border: 1px solid var(--border); margin-block: 8px; }
-.question-picker .geometry-figure { max-width: 240px; }
+#board-canvas { display: block; width: 100%; aspect-ratio: 5 / 3; border: 1px solid var(--border); touch-action: none; margin-bottom: 12px; }
+.geometry-figure { display: block; width: min(100%, 320px); height: auto; border: 1px solid var(--border); margin-block: 8px; }
+.question-picker .geometry-figure { width: min(100%, 200px); }
 .lesson-writing-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .grading-feedback { white-space: pre-line; }
 .actions { flex-wrap: wrap; }

@@ -54,10 +54,10 @@ export function setupBoard(el) {
     ctx.strokeStyle = '#d4e1e9';
     for (let x = grid; x < canvas.width; x += grid) path([{ x, y: 0 }, { x, y: canvas.height }]);
     for (let y = grid; y < canvas.height; y += grid) path([{ x: 0, y }, { x: canvas.width, y }]);
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = '#1847a6';
     ctx.fillStyle = '#182b48';
-    ctx.font = '18px system-ui';
+    ctx.font = '23px system-ui';
     for (const shape of shapes) {
       const [a, b, c] = shape.points;
       if (shape.type === 'point') dot(a, shape.name);

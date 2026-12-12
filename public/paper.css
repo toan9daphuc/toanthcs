@@ -21,4 +21,4 @@ tr { break-inside: avoid; }
   main { padding: 0; }
   h2, h3 { break-after: avoid; }
 }
-.geometry-figure { display: block; width: min(100%, 110mm); height: auto; margin: 0.5rem 0; border: 1px solid #c9d3de; break-inside: avoid; }
+.geometry-figure { display: block; width: min(100%, 78mm); height: auto; margin: 0.5rem 0; border: 1px solid #c9d3de; break-inside: avoid; }

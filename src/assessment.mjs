@@ -1,6 +1,7 @@
 import { paperQuestions } from './papers.mjs';
 import { mathHtml } from './math.mjs';
 import { validDrawing, validDrawingSet } from '../public/drawings.mjs';
+import { suggestEssays } from './essay-ai.mjs';
 
 const essayLimit = 2500;
 const publicQuestions = (questions, practice = false) => questions.map(question => {
@@ -20,6 +21,17 @@ const paperExam = '(e.paper_notes IS NOT NULL OR e.bank_only = 1)';
 const onlineExam = `${visibleExam} AND (e.bank_preview = 0 OR ${paperExam})`;
 const canGrade = '(e.teacher_id = ? OR (e.teacher_id IS NULL AND e.paper_notes IS NOT NULL))';
 const round = value => Math.round(value * 100) / 100;
+
+function aiProgress(attempt, now) {
+  if (attempt.score !== null || !attempt.essay_ai_started_at) return {};
+  if (!attempt.essay_ai_reviews) return { ai_pending: now - attempt.essay_ai_started_at < 40 };
+  const reviews = JSON.parse(attempt.essay_ai_reviews);
+  if (!reviews.length) return {};
+  const ai_essay_score = round(reviews.reduce((sum, item) => sum + item.points, 0));
+  const ai_essay_max = round(reviews.reduce((sum, item) => sum + item.max, 0));
+  return { ai_essay_score, ai_essay_max, ...(ai_essay_max === attempt.essay_max ?
+    { provisional_score: round(attempt.auto_score + ai_essay_score) } : {}) };
+}
 
 const availablePractice = `q.deleted_at IS NULL AND q.practice = 1 AND q.active = 1 AND (q.lesson_id IS NULL OR EXISTS (
   SELECT 1 FROM lessons l WHERE l.id = q.lesson_id AND l.published = 1
@@ -64,7 +76,15 @@ function matches(chosen, expected) {
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-10 * Math.max(Math.abs(a), Math.abs(b));
 }
 
-export function assessmentRoutes({ json, fail, field, now }) {
+export function assessmentRoutes({ json, fail, field, now, limit }) {
+  async function gradeEssayInBackground(db, ai, attempt, questions, answers, drawings) {
+    const reviews = await suggestEssays(ai, essayQuestions(questions), answers, JSON.parse(drawings), async () => {
+      await limit(db, 'essay-ai:student:' + attempt.student_id, 4, 86400);
+      await limit(db, 'essay-ai:global', 35, 86400);
+    });
+    await db.prepare(`UPDATE attempts SET essay_ai_reviews = ? WHERE id = ? AND score IS NULL AND essay_ai_reviews IS NULL`)
+      .bind(JSON.stringify(reviews), attempt.id).run();
+  }
   function identifier(value) {
     return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
   }
@@ -255,12 +275,14 @@ export function assessmentRoutes({ json, fail, field, now }) {
         const answers = JSON.parse(attempt.answers);
         const drawings = JSON.parse(attempt.drawings);
         const reviews = new Map(JSON.parse(attempt.essay_reviews).map(item => [item.id, item]));
+        const suggestions = new Map(JSON.parse(attempt.essay_ai_reviews || '[]').map(item => [item.id, item]));
         const essays = questions.map(question => ({ id: question.id, label: question.label, max: question.max,
           prompt_html: mathHtml(question.prompt), drawing: question.drawing, answer: answers[question.id] ?? '',
           answer_drawing: drawings[question.id], explanation_html: mathHtml(question.explanation),
-          review: reviews.get(question.id) }));
+          review: reviews.get(question.id), suggestion: suggestions.get(question.id) }));
         return json({ id: attempt.id, name: attempt.name, title: attempt.title, essays,
-          auto_score: attempt.auto_score, essay_max: attempt.essay_max, score: attempt.score, revision: attempt.grading_revision });
+          auto_score: attempt.auto_score, essay_max: attempt.essay_max, score: attempt.score, revision: attempt.grading_revision,
+          ...aiProgress(attempt, now()) });
       }
       if (!Array.isArray(data.reviews) || data.reviews.length !== questions.length || !Number.isSafeInteger(data.revision)) {
         fail(400, 'Hãy nhập đủ điểm từng câu tự luận.');
@@ -300,18 +322,21 @@ export function assessmentRoutes({ json, fail, field, now }) {
       return json({ attempts: results.length, questions: [...questions.values()].sort((a, b) => b.wrong - a.wrong) });
     }
     if (path === '/api/admin/results' && method === 'GET') {
-      const { results } = await db.prepare(`SELECT a.id, a.title, a.score, a.auto_score, a.essay_max, json_array_length(a.questions) AS total,
+      const { results } = await db.prepare(`SELECT a.id, a.title, a.score, a.auto_score, a.essay_max, a.essay_ai_started_at, a.essay_ai_reviews,
+        json_array_length(a.questions) AS total,
         a.submitted_at, s.name, s.class_name FROM attempts a JOIN students s ON s.id = a.student_id
         JOIN exams e ON e.id = a.exam_id WHERE a.submitted_at IS NOT NULL AND (? IS NULL OR ${canGrade})
         ORDER BY a.submitted_at DESC LIMIT 200`).bind(teacher, teacher).all();
-      return json(results);
+      return json(results.map(({ essay_ai_started_at, essay_ai_reviews, ...row }) => ({ ...row,
+        ...aiProgress({ ...row, essay_ai_started_at, essay_ai_reviews }, now()) })));
     }
   }
 
-  async function student(db, path, method, studentId, data) {
+  async function student(db, path, method, studentId, data, ai, ctx) {
     const result = path.match(/^\/api\/exams\/results\/([a-zA-Z0-9_-]{1,64})$/);
     if (result && method === 'GET') {
-      const attempt = await db.prepare(`SELECT title, score, auto_score, essay_max, essay_reviews, questions FROM attempts
+      const attempt = await db.prepare(`SELECT title, score, auto_score, essay_max, essay_reviews, questions,
+        essay_ai_started_at, essay_ai_reviews FROM attempts
         WHERE id = ? AND student_id = ? AND submitted_at IS NOT NULL`).bind(result[1], studentId).first();
       if (!attempt) fail(404, 'Không tìm thấy kết quả kiểm tra.');
       const reviews = new Map(JSON.parse(attempt.essay_reviews).map(item => [item.id, item]));
@@ -319,7 +344,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
         const item = reviews.get(question.id);
         return item ? [{ label: question.label, max: question.max, points: item.points, feedback_html: mathHtml(item.feedback) }] : [];
       });
-      return json({ title: attempt.title, score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, essays });
+      return json({ title: attempt.title, score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, essays,
+        ...aiProgress(attempt, now()) });
     }
     if (path === '/api/practice' && method === 'GET') {
       const { results } = await db.prepare(
@@ -359,10 +385,13 @@ export function assessmentRoutes({ json, fail, field, now }) {
         UNION ALL SELECT a.exam_id, a.title, NULL, json_array_length(a.questions), a.id, ${paperExam}
         FROM attempts a JOIN exams e ON e.id = a.exam_id
         WHERE a.student_id = ? AND a.submitted_at IS NULL`).bind(studentId).all();
-      const history = await db.prepare(`SELECT id, title, score, auto_score, essay_max, json_array_length(questions) AS total, submitted_at
+      const history = await db.prepare(`SELECT id, title, score, auto_score, essay_max, essay_ai_started_at, essay_ai_reviews,
+        json_array_length(questions) AS total, submitted_at
         FROM attempts WHERE student_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 50`).bind(studentId).all();
       const openExams = new Set(results.filter(row => row.attempt_id).map(row => row.id));
-      return json({ exams: results.filter(row => row.attempt_id || !openExams.has(row.id)), history: history.results });
+      return json({ exams: results.filter(row => row.attempt_id || !openExams.has(row.id)),
+        history: history.results.map(({ essay_ai_started_at, essay_ai_reviews, ...row }) => ({ ...row,
+          ...aiProgress({ ...row, essay_ai_started_at, essay_ai_reviews }, now()) })) });
     }
     if (path === '/api/exams/start' && method === 'POST') {
       const id = field(data, 'id', 1, 64);
@@ -423,14 +452,19 @@ export function assessmentRoutes({ json, fail, field, now }) {
           ? graded.reduce((sum, question) => sum + (question.isCorrect ? question.points : 0), 0) : legacyPoints);
         const essayMax = round(questions.reduce((sum, question) => sum + (question.essay ? question.points : 0), 0));
         const score = essayMax ? null : autoScore;
-        attempt = await db.prepare(`UPDATE attempts SET answers = ?, drawings = ?, draft = '{}', draft_drawings = '{}',
-          score = ?, auto_score = ?, essay_max = ?, submitted_at = ?
+        const aiStarted = ai && ctx && essayMax ? receivedAt : null;
+        const submitted = await db.prepare(`UPDATE attempts SET answers = ?, drawings = ?, draft = '{}', draft_drawings = '{}',
+          score = ?, auto_score = ?, essay_max = ?, submitted_at = ?, essay_ai_started_at = ?
           WHERE id = ? AND student_id = ? AND submitted_at IS NULL RETURNING *`)
-          .bind(JSON.stringify(answers), drawings, score, autoScore, essayMax, receivedAt, id, studentId).first() ||
+          .bind(JSON.stringify(answers), drawings, score, autoScore, essayMax, receivedAt, aiStarted, id, studentId).first();
+        if (submitted && aiStarted) ctx.waitUntil(gradeEssayInBackground(db, ai, submitted, questions, answers, drawings)
+          .catch(error => console.error('Essay review persistence failed', error.name)));
+        attempt = submitted ||
           await db.prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?').bind(id, studentId).first();
       }
       // Exam answers stay private while the bank is reused across assessments.
-      return json({ score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, total: questions.length });
+      return json({ score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, total: questions.length,
+        ...aiProgress(attempt, now()) });
     }
   }
 

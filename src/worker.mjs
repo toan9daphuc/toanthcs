@@ -19,7 +19,7 @@ class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 function fail(status, message) { throw new ApiError(status, message); }
-const assessment = assessmentRoutes({ json, fail, field, now });
+const assessment = assessmentRoutes({ json, fail, field, now, limit });
 const documents = documentRoutes({ json, fail, field, limit });
 function hex(bytes) { return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''); }
 async function digest(value) { return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))); }
@@ -322,7 +322,7 @@ async function askTutor(db, env, studentId, data) {
   if (!answer) fail(502, 'Giáo viên AI chưa trả lời được câu hỏi này.');
   return json({ answer });
 }
-async function api(request, env, path) {
+async function api(request, env, path, ctx) {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') fail(405, 'Phương thức không được hỗ trợ.');
   if (path === '/api/exam-bank/sync' && method === 'POST') {
@@ -401,16 +401,16 @@ async function api(request, env, path) {
     return json({ ok: true });
   }
   if (path === '/api/tutor' && method === 'POST') return askTutor(db, env, session.student_id, data);
-  const response = await assessment.student(db, path, method, session.student_id, data);
+  const response = await assessment.student(db, path, method, session.student_id, data, env.AI, ctx);
   if (response) return response;
   fail(404, 'Không tìm thấy chức năng.');
 }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return await api(request, env, path);
+      return await api(request, env, path, ctx);
     } catch (error) {
       if (error instanceof ApiError) return json({ error: error.message }, error.status);
       console.error('API failure', error.name);

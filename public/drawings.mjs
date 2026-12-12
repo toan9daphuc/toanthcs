@@ -45,8 +45,8 @@ export function decodeDrawing(drawing) {
 const escape = value => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
   '"': '&quot;', "'": '&#39;' })[char]);
 const xy = ({ x, y }) => x + ',' + y;
-const pointMarkup = ({ x, y }, name) => '<circle cx="' + x + '" cy="' + y + '" r="4" fill="#182b48" stroke="none"/>' +
-  (name ? '<text x="' + (x + 8) + '" y="' + (y - 8) + '" fill="#182b48" stroke="none">' + escape(name) + '</text>' : '');
+const pointMarkup = ({ x, y }, name) => '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#182b48" stroke="none"/>' +
+  (name ? '<text x="' + (x + 10) + '" y="' + (y - 10) + '" fill="#182b48" stroke="none">' + escape(name) + '</text>' : '');
 
 export function drawingSvg(drawing) {
   if (!drawing?.length || !validDrawing(drawing)) return '';
@@ -73,7 +73,7 @@ export function drawingSvg(drawing) {
     return '<' + tag + ' points="' + points.map(xy).join(' ') + '"/>';
   });
   return '<svg xmlns="http://www.w3.org/2000/svg" class="geometry-figure" role="img" aria-label="Hình vẽ hình học" viewBox="0 0 900 540">' +
-    '<rect width="900" height="540" fill="white"/><g fill="none" stroke="#1847a6" stroke-width="2.5" font-family="sans-serif" font-size="18">' +
+    '<rect width="900" height="540" fill="white"/><g fill="none" stroke="#1847a6" stroke-width="4" font-family="sans-serif" font-size="27">' +
     markup.join('') + '</g></svg>';
 }
 

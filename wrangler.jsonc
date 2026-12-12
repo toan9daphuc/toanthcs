@@ -7,6 +7,7 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-12",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "ai": { "binding": "AI" },
   "d1_databases": [
     { "binding": "DB", "database_name": "toan7-da-phuc", "database_id": "0023651b-9bd4-4b2a-9a1e-bcb2ac970303" }
   ]
