@@ -23,11 +23,14 @@ function paperLink(node, title, id, section) {
   return link;
 }
 
-function examResult(result) {
+function examResult(result, teacher = false) {
   if (result.score != null) return displayPoints(result.score) + '/10 điểm';
-  if (result.provisional_score != null) return 'Dự kiến ' + displayPoints(result.provisional_score) + '/10 điểm · Chờ giáo viên duyệt';
-  if (result.ai_essay_max != null) return 'Tự luận đã chấm dự kiến ' + displayPoints(result.ai_essay_score) + '/' +
-    displayPoints(result.ai_essay_max) + ' điểm · Chờ giáo viên chấm tiếp';
+  if (result.provisional_score != null) {
+    const score = displayPoints(result.provisional_score) + '/10 điểm';
+    return teacher ? 'Dự kiến ' + score + ' · Chờ giáo viên duyệt' : score;
+  }
+  if (result.ai_essay_max != null) return 'Phần tự luận đã chấm ' + displayPoints(result.ai_essay_score) + '/' +
+    displayPoints(result.ai_essay_max) + ' điểm · Còn câu chưa chấm';
   const objectiveMax = Math.round((10 - result.essay_max) * 100) / 100;
   return (objectiveMax > 0 ? displayPoints(result.auto_score) + '/' + displayPoints(objectiveMax) + ' điểm tự động · ' : '') +
     (result.ai_pending ? 'AI đang chấm tự luận' : 'Chờ chấm tự luận');
@@ -201,7 +204,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         const review = entry.essay_max > 0 ? button(entry.score != null ? 'Xem bài đã chấm' :
           entry.ai_essay_max != null ? 'Duyệt điểm AI' : 'Chấm tự luận') : null;
         if (review) review.onclick = queued(review, () => openGrading(entry.id));
-        return row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + examResult(entry) +
+        return row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + examResult(entry, true) +
           ' · ' + date(entry.submitted_at), review);
       }));
       if (!rows.length) el('exam-results').append(node('li', 'Chưa có kết quả phù hợp.'));
@@ -244,7 +247,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         return part;
       }));
       el('essay-grading-summary').textContent = 'Điểm tự động ' + displayPoints(data.auto_score) + ' · Tự luận tối đa ' + displayPoints(data.essay_max) +
-        (data.score == null ? ' · ' + examResult(data) : ' · Tổng điểm đã lưu ' + displayPoints(data.score));
+        (data.score == null ? ' · ' + examResult(data, true) : ' · Tổng điểm đã lưu ' + displayPoints(data.score));
       gradingDialog.showModal();
     }
     el('close-essay-grading').onclick = () => gradingDialog.close();
@@ -455,7 +458,6 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
   let view = 'catalog';
   let practiceTopics = [];
   let lessonRequest = 0;
-  let essayWatch = null;
 
   function answers(form) {
     return Object.fromEntries(Array.from(new FormData(form)).filter(([, value]) => value.trim())
@@ -606,8 +608,9 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       if (attempt !== active) return;
       attempt = null;
       examForm = null;
-      await loadExams();
-      if (current === generation && view === 'exams' && !attempt) status('Đã nộp bài · ' + examResult(result) + '.');
+      const history = await loadExams();
+      const latest = history?.find(entry => entry.id === active.id) ?? result;
+      if (current === generation && view === 'exams' && !attempt) status('Đã nộp bài · ' + examResult(latest) + '.');
     } catch (error) {
       if (attempt === active) active.submitting = false;
       throw error;
@@ -632,7 +635,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     const submit = button('Nộp bài kiểm tra', null, 'primary');
     submit.type = 'submit';
     if (sorted.some(question => question.essay)) form.append(node('p',
-      'AI có thể chấm phần tự luận bằng chữ để đề xuất điểm. Giáo viên sẽ duyệt điểm chính thức.', 'muted'));
+      'AI chấm phần tự luận dựa trên bài viết và mô tả hình vẽ. Em hãy ghi rõ cách dựng và lập luận khi cần.', 'muted'));
     form.append(submit);
     form.addEventListener('submit', queued(submit, submitExam));
     function updateAnswered() {
@@ -667,6 +670,89 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     tick();
   }
 
+  function renderReview(result, review) {
+    const questions = [...review.objective, ...review.essays].sort((a, b) => a.index - b.index);
+    result.replaceChildren(...questions.map(question => {
+      const part = node('section', '', 'review-question');
+      const essay = question.max != null;
+      const graded = !essay || question.points != null;
+      const correct = essay ? question.points === question.max : question.isCorrect;
+      const partial = essay && !correct && question.points > 0;
+      const verdict = !graded ? 'Chưa chấm' : correct ? 'Đúng' : partial ? 'Đúng một phần' : 'Sai';
+      const points = essay && graded ? ' · ' + displayPoints(question.points) + '/' + displayPoints(question.max) + ' điểm' : '';
+      const heading = node('h4', question.label + ' · ');
+      heading.append(node('span', verdict + points, !graded || partial ? 'muted' : correct ? 'review-correct' : 'review-wrong'));
+      part.append(heading, richText(node, 'p', '', question.prompt_html));
+      if (question.drawing?.length) part.append(drawingPreview(node, question.drawing));
+      const answer = node('p');
+      answer.append(node('strong', 'Bài làm của em '));
+      if (essay) {
+        answer.append(node('span', question.answer || (question.answer_drawing?.length ? 'Hình vẽ' : 'Bỏ trống'), 'bank-question'));
+      } else {
+        answer.append(richText(node, 'span', 'Bỏ trống', question.chosen_html));
+      }
+      part.append(answer);
+      if (question.answer_drawing?.length) part.append(drawingPreview(node, question.answer_drawing));
+      if (question.feedback_html) {
+        const feedback = node('p');
+        feedback.append(node('strong', 'Nhận xét '), richText(node, 'span', '', question.feedback_html));
+        part.append(feedback);
+      }
+      const solution = question.correct_html || question.solution_html;
+      if (solution) {
+        const key = node('p');
+        key.append(node('strong', essay ? 'Lời giải tham khảo ' : 'Đáp án đúng ', 'review-correct'),
+          richText(node, 'span', '', solution));
+        part.append(key);
+      }
+      return part;
+    }));
+    if (review.teacher_reviewed) {
+      result.append(node('p', 'Đã được giáo viên đánh giá', 'review-note'));
+    } else if (review.ai_essay_max != null) {
+      result.append(node('p', 'Bài tự luận được AI chấm, giáo viên chưa đánh giá lại', 'review-note'));
+    }
+  }
+
+  function historyEntry(entry) {
+    const details = node('details', '', 'quiz-question exam-review');
+    const description = review => entry.title + ' · ' + examResult(review) + ' · ' + date(entry.submitted_at);
+    const summary = node('summary', description(entry));
+    const result = node('div');
+    const path = 'exams/results/' + encodeURIComponent(entry.id);
+    details.append(summary, result);
+    let revision = 0;
+    async function refreshDetails() {
+      const request = ++revision;
+      if (!details.open) return;
+      if (!result.childElementCount) result.textContent = 'Đang tải bài làm…';
+      try {
+        const review = await api(path);
+        if (request !== revision || !details.open || !details.isConnected) return;
+        summary.textContent = description(review);
+        renderReview(result, review);
+      } catch (error) {
+        if (request === revision && details.open) result.replaceChildren(node('p', error.message));
+      }
+    }
+    details.addEventListener('toggle', refreshDetails);
+    async function watchEssay() {
+      for (let check = 0; check < 15; check++) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (!details.isConnected || view !== 'exams') return;
+        const updated = await api(path + '/status', undefined, 7500).catch(() => null);
+        if (!updated || updated.ai_pending) continue;
+        if (!details.isConnected || view !== 'exams') return;
+        summary.textContent = description(updated);
+        if (details.open) await refreshDetails();
+        if (details.isConnected && view === 'exams' && !attempt) status(examResult(updated) + '.');
+        return;
+      }
+    }
+    if (entry.ai_pending) void watchEssay();
+    return details;
+  }
+
   async function loadExams() {
     const current = generation;
     const { exams, history } = await api('exams');
@@ -694,59 +780,13 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     });
     list.replaceChildren(node('p', exams.length ? 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.' :
       'Chưa có đề được công bố.'), ...rows);
-    if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry => {
-      const description = entry.title + ' · ' + examResult(entry) + ' · ' + date(entry.submitted_at);
-      if (!entry.essay_max) return node('p', description);
-      const details = node('details', '', 'quiz-question');
-      const result = node('div');
-      const summary = node('summary', description);
-      details.append(summary, result);
-      details.addEventListener('toggle', async () => {
-        if (!details.open) return;
-        try {
-          const reviewed = await api('exams/results/' + encodeURIComponent(entry.id));
-          if (current !== generation || !details.open) return;
-          summary.textContent = entry.title + ' · ' + examResult(reviewed) + ' · ' + date(entry.submitted_at);
-          result.replaceChildren(...reviewed.essays.map(essay => {
-            const part = node('section');
-            part.append(node('h4', essay.label + ' · ' + displayPoints(essay.points) + '/' + displayPoints(essay.max) + ' điểm'));
-            if (essay.feedback_html) part.append(richText(node, 'p', '', essay.feedback_html, 'grading-feedback'));
-            return part;
-          }));
-          if (!reviewed.essays.length) result.append(node('p', reviewed.score == null ? examResult(reviewed) : 'Đã lưu điểm tổng.'));
-        } catch (error) {
-          if (current === generation && details.open) result.replaceChildren(node('p', error.message));
-        }
-      });
-      return details;
-    }));
-    const pending = history.find(entry => entry.ai_pending);
-    if (pending && pending.id !== essayWatch?.id) void watchEssay(pending.id, current);
+    if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(historyEntry));
     if (!attempt) {
       el('exam-work').replaceChildren();
       el('exam-work').hidden = true;
       list.hidden = false;
     }
-  }
-
-  async function watchEssay(id, current) {
-    const watcher = { id };
-    essayWatch = watcher;
-    try {
-      for (let check = 0; check < 15; check++) {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        if (current !== generation || essayWatch !== watcher || view !== 'exams') return;
-        const result = await api('exams/results/' + encodeURIComponent(id), undefined, 7500).catch(() => null);
-        if (!result || result.ai_pending) continue;
-        await loadExams();
-        if (current === generation && view === 'exams' && !attempt) status(examResult(result) + '.');
-        return;
-      }
-    } catch {
-      // The history remains available when the student reopens the result.
-    } finally {
-      if (essayWatch === watcher) essayWatch = null;
-    }
+    return history;
   }
 
   function switchView(target) {
@@ -784,7 +824,6 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
   return {
     reset() {
       generation++;
-      essayWatch = null;
       lessonRequest++;
       clearTimeout(draftTimer);
       clearInterval(timer);

@@ -56,7 +56,7 @@ function essayQuestions(questions) {
     if (!question.essay) return [];
     const previous = round(total);
     total += question.points;
-    return [{ ...question, label: question.label || 'Câu ' + (index + 1), max: round(round(total) - previous) }];
+    return [{ ...question, index, label: question.label || 'Câu ' + (index + 1), max: round(round(total) - previous) }];
   });
 }
 const normalize = value => value.toLowerCase().normalize('NFC').trim().replace(/[−–]/g, '-').replace(/\s+/g, ' ');
@@ -105,6 +105,41 @@ export function assessmentRoutes({ json, fail, field, now, limit }) {
       const alternatives = question.choices.length ? [] : JSON.parse(question.accepted_answers || '[]');
       return { ...question, chosen, isCorrect: matches(chosen, correct) || alternatives.some(value => matches(chosen, value)) };
     });
+  }
+
+  function studentReview(attempt) {
+    const questions = JSON.parse(attempt.questions);
+    const answers = JSON.parse(attempt.answers) ?? {};
+    const drawings = JSON.parse(attempt.drawings);
+    const reviewed = attempt.score !== null;
+    const reviews = JSON.parse((reviewed ? attempt.essay_reviews : attempt.essay_ai_reviews) || '[]');
+    const byId = new Map(reviews.map(item => [item.id, item]));
+    const essays = essayQuestions(questions).map(question => {
+      const item = byId.get(question.id);
+      const incomplete = item && item.points < question.max;
+      const solution = question.explanation || question.short_answer;
+      return {
+        index: question.index, label: question.label, prompt_html: mathHtml(question.prompt), drawing: question.drawing,
+        answer: answers[question.id] ?? '', answer_drawing: drawings[question.id],
+        max: question.max, points: item?.points ?? null,
+        feedback_html: item?.feedback ? mathHtml(item.feedback) : '',
+        solution_html: incomplete && solution ? mathHtml(solution) : ''
+      };
+    });
+    // Older mixed exams display multiple-choice questions before short answers.
+    const ordered = Number.isFinite(questions[0]?.points) ? questions :
+      [...questions.filter(q => q.choices.length), ...questions.filter(q => !q.choices.length)];
+    const objective = grade(ordered, answers).flatMap((question, index) => {
+      if (question.essay) return [];
+      const { chosen, choices, correct, short_answer, isCorrect } = question;
+      const option = value => choices.length ? 'ABCD'[value] + '. ' + choices[value] : value;
+      return [{
+        index, label: question.label || 'Câu ' + (index + 1), prompt_html: mathHtml(question.prompt),
+        drawing: question.drawing, isCorrect, chosen_html: chosen == null ? '' : mathHtml(option(chosen)),
+        correct_html: isCorrect ? '' : mathHtml(option(choices.length ? correct : short_answer) ?? '')
+      }];
+    });
+    return { objective, essays, teacher_reviewed: Boolean(attempt.essay_max && reviewed) };
   }
 
   function readAnswers(data, questions) {
@@ -333,19 +368,15 @@ export function assessmentRoutes({ json, fail, field, now, limit }) {
   }
 
   async function student(db, path, method, studentId, data, ai, ctx) {
-    const result = path.match(/^\/api\/exams\/results\/([a-zA-Z0-9_-]{1,64})$/);
+    const result = path.match(/^\/api\/exams\/results\/([a-zA-Z0-9_-]{1,64})(\/status)?$/);
     if (result && method === 'GET') {
-      const attempt = await db.prepare(`SELECT title, score, auto_score, essay_max, essay_reviews, questions,
-        essay_ai_started_at, essay_ai_reviews FROM attempts
-        WHERE id = ? AND student_id = ? AND submitted_at IS NOT NULL`).bind(result[1], studentId).first();
+      const summaryOnly = Boolean(result[2]);
+      const fields = summaryOnly ? '' : ', essay_reviews, questions, answers, drawings';
+      const attempt = await db.prepare('SELECT title, score, auto_score, essay_max, essay_ai_started_at, essay_ai_reviews' +
+        fields + ' FROM attempts WHERE id = ? AND student_id = ? AND submitted_at IS NOT NULL').bind(result[1], studentId).first();
       if (!attempt) fail(404, 'Không tìm thấy kết quả kiểm tra.');
-      const reviews = new Map(JSON.parse(attempt.essay_reviews).map(item => [item.id, item]));
-      const essays = essayQuestions(JSON.parse(attempt.questions)).flatMap(question => {
-        const item = reviews.get(question.id);
-        return item ? [{ label: question.label, max: question.max, points: item.points, feedback_html: mathHtml(item.feedback) }] : [];
-      });
-      return json({ title: attempt.title, score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, essays,
-        ...aiProgress(attempt, now()) });
+      return json({ title: attempt.title, score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max,
+        ...aiProgress(attempt, now()), ...(summaryOnly ? {} : studentReview(attempt)) });
     }
     if (path === '/api/practice' && method === 'GET') {
       const { results } = await db.prepare(
@@ -462,7 +493,6 @@ export function assessmentRoutes({ json, fail, field, now, limit }) {
         attempt = submitted ||
           await db.prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?').bind(id, studentId).first();
       }
-      // Exam answers stay private while the bank is reused across assessments.
       return json({ score: attempt.score, auto_score: attempt.auto_score, essay_max: attempt.essay_max, total: questions.length,
         ...aiProgress(attempt, now()) });
     }

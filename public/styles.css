@@ -143,7 +143,14 @@ select {
 .geometry-figure { display: block; width: min(100%, 320px); height: auto; border: 1px solid var(--border); margin-block: 8px; }
 .question-picker .geometry-figure { width: min(100%, 200px); }
 .lesson-writing-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.grading-feedback { white-space: pre-line; }
+.exam-review { margin-block: 10px; overflow-wrap: anywhere; }
+.exam-review > summary { cursor: pointer; font-weight: 650; color: #1d3c78; }
+.review-question, .review-note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.review-question h4, .review-question p { margin: 0 0 6px; }
+.review-question math { max-width: 100%; overflow-x: auto; }
+.review-correct { color: #176342; }
+.review-wrong { color: #a5222c; }
+.review-note { font-size: .925rem; color: var(--muted); }
 .actions { flex-wrap: wrap; }
 @media (max-width: 560px) {
   .catalog-filters { grid-template-columns: 1fr; }
