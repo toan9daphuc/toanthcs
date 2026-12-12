@@ -68,9 +68,10 @@ async function sessionHash(request) {
 async function currentSession(db, request) {
   const hash = await sessionHash(request);
   if (!hash) return null;
-  return db.prepare(`SELECT s.role, s.student_id, u.name, u.class_name FROM sessions s
+  return db.prepare(`SELECT s.role, s.student_id, s.teacher_id, COALESCE(u.name, t.name) AS name, u.class_name FROM sessions s
     LEFT JOIN students u ON u.id = s.student_id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND (s.role = 'admin' OR u.active = 1)`)
+    LEFT JOIN teachers t ON t.id = s.teacher_id
+    WHERE s.token_hash = ? AND s.expires_at > ? AND (s.role = 'admin' OR (s.role = 'student' AND u.active = 1) OR (s.role = 'teacher' AND t.active = 1))`)
     .bind(hash, now()).first();
 }
 async function limit(db, key, max, period) {
@@ -86,61 +87,148 @@ async function login(request, env, db, data, role) {
   const ip = request.headers.get('cf-connecting-ip') || 'local';
   await limit(db, 'login-ip:' + role + ':' + await digest(ip), role === 'admin' ? 12 : 150, 300);
   // Bound account-specific counters to existing users so arbitrary names cannot grow this table.
-  const student = role === 'student'
-    ? await db.prepare('SELECT * FROM students WHERE username = ?').bind(username).first()
-    : null;
-  if (student || role === 'admin') await limit(db, 'login-account:' + (student?.id || role), 12, 300);
+  const table = role === 'teacher' ? 'teachers' : 'students';
+  const account = role === 'admin' ? null
+    : await db.prepare('SELECT * FROM ' + table + ' WHERE username = ?').bind(username).first();
+  if (account || role === 'admin') await limit(db, 'login-account:' + (account?.id || role), 12, 300);
   if (role === 'admin' && !env.ADMIN_PASSWORD) fail(503, 'Chưa cấu hình mật khẩu quản trị.');
   const valid = role === 'admin' ? await equal(password, env.ADMIN_PASSWORD)
-    : await equal(await passwordHash(password, student?.salt || 'missing-account'), student?.password_hash || '');
-  if (!valid || (role === 'student' && !student?.active)) fail(401, 'Thông tin đăng nhập không hợp lệ.');
+    : await equal(await passwordHash(password, account?.salt || 'missing-account'), account?.password_hash || '');
+  if (!valid || (role !== 'admin' && !account?.active)) fail(401, 'Thông tin đăng nhập không hợp lệ.');
   const old = await sessionHash(request);
   const token = random(32);
   const operations = [
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now()),
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').bind(await digest(token), role, student?.id || null, now() + sessionLife)
+    db.prepare(`INSERT INTO sessions (token_hash, role, student_id, expires_at, teacher_id)
+      SELECT ?, ?, ?, ?, ? ${account ? `WHERE EXISTS (
+        SELECT 1 FROM ${table} WHERE id = ? AND active = 1 AND password_hash = ?
+      )` : ''}`)
+      .bind(await digest(token), role, role === 'student' ? account.id : null, now() + sessionLife,
+        role === 'teacher' ? account.id : null, ...(account ? [account.id, account.password_hash] : []))
   ];
   if (old) operations.unshift(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(old));
-  await db.batch(operations);
+  const results = await db.batch(operations);
+  if (!results.at(-1).meta.changes) fail(401, 'Thông tin đăng nhập không hợp lệ.');
   return json({ role }, 200, { 'Set-Cookie': cookie(request, token, sessionLife) });
 }
-async function createStudent(db, data) {
+async function accountInsert(db, data, table) {
   const username = field(data, 'username', 3, 32).toLowerCase();
   if (!/^[a-z0-9._-]+$/.test(username)) fail(400, 'Tên đăng nhập chỉ dùng chữ không dấu, số, dấu chấm, gạch nối và gạch dưới.');
   const name = field(data, 'name', 1, 100);
-  const className = field(data, 'class_name', 1, 30);
-  const password = data.password;
-  if (typeof password !== 'string' || password.length > 128 || Array.from(password).length < 6) {
-    fail(400, 'Mật khẩu phải có ít nhất 6 ký tự và tối đa 128 ký tự.');
-  }
+  const [salt, hash] = await newPassword(data);
+  const credentials = [crypto.randomUUID(), username, name, salt, hash];
+  const className = table === 'students' ? field(data, 'class_name', 1, 30) : null;
+  const statement = table === 'students'
+    ? db.prepare('INSERT INTO students (id, username, name, salt, password_hash, class_name) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING')
+      .bind(...credentials, className)
+    : db.prepare('INSERT INTO teachers (id, username, name, salt, password_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING')
+      .bind(...credentials);
+  return { statement, username };
+}
+async function newPassword(data) {
+  const password = field(data, 'password', 1, 128, false);
+  if (Array.from(password).length < 6) fail(400, 'Mật khẩu phải có ít nhất 6 ký tự.');
   const salt = random(16);
-  const result = await db.prepare(`INSERT INTO students (id, username, name, class_name, salt, password_hash)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`)
-    .bind(crypto.randomUUID(), username, name, className, salt, await passwordHash(password, salt)).run();
+  return [salt, await passwordHash(password, salt)];
+}
+async function createAccount(db, data, table = 'students', managed = false) {
+  const { statement, username } = await accountInsert(db, data, table);
+  const actions = [statement];
+  if (managed) actions.push(db.prepare(`INSERT INTO admin_audit (action, target)
+    SELECT 'Tạo tài khoản', ? WHERE changes() = 1`).bind(table + '/' + username));
+  const [result] = await db.batch(actions);
   if (!result.meta.changes) fail(409, 'Tên đăng nhập đã tồn tại.');
   return json({ ok: true, username }, 201);
 }
-async function admin(db, path, method, data) {
-  if (path === '/api/admin/students' && method === 'GET') {
-    const {results} = await db.prepare(`SELECT s.id, s.username, s.name, s.class_name, s.active,
-      (SELECT COUNT(*) FROM progress p WHERE p.student_id = s.id) AS completed
-      FROM students s ORDER BY s.class_name, s.name`).all();
+async function importStudents(db, data) {
+  if (!Array.isArray(data.students) || data.students.length < 1 || data.students.length > 30) {
+    fail(400, 'Mỗi lượt nhập cần có từ 1 đến 30 học sinh.');
+  }
+  const prepared = [];
+  for (const [index, item] of data.students.entries()) {
+    try {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) fail(400, 'Thông tin học sinh không hợp lệ.');
+      prepared.push(await accountInsert(db, item, 'students'));
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      fail(error.status, 'Học sinh dòng ' + (index + 2) + ' trong CSV. ' + error.message);
+    }
+  }
+  const results = await db.batch(prepared.flatMap(({ statement, username }) => [
+    statement, db.prepare(`INSERT INTO admin_audit (action, target)
+      SELECT 'Nhập tài khoản từ CSV', ? WHERE changes() = 1`).bind('students/' + username)
+  ]));
+  const duplicates = prepared.filter((_, index) => !results[index * 2].meta.changes).map(item => item.username);
+  return json({ created: prepared.length - duplicates.length, duplicates });
+}
+async function accounts(db, path, method, data) {
+  const match = path.split('/');
+  const table = match[3];
+  const id = match[4];
+  if (!['students', 'teachers'].includes(table) || match.length > 5) return;
+  const student = table === 'students';
+  if (!id && method === 'GET') {
+    const extra = student ? ', class_name, (SELECT COUNT(*) FROM progress WHERE student_id = u.id) AS completed' : '';
+    const { results } = await db.prepare(`SELECT id, username, name, active${extra}
+      FROM ${table} u ORDER BY ${student ? 'class_name, ' : ''}name`).all();
     return json(results);
   }
-  if (path === '/api/admin/students' && method === 'POST') {
-    return createStudent(db, data);
-  }
-  const student = path.match(/^\/api\/admin\/students\/([\w-]+)$/);
-  if (student && method === 'POST') {
+  if (method !== 'POST') return;
+  if (!id) return createAccount(db, data, table, true);
+  if (student && id === 'import') return importStudents(db, data);
+  const columns = [];
+  const values = [];
+  if (Object.hasOwn(data, 'active')) {
     if (typeof data.active !== 'boolean') fail(400, 'Trạng thái tài khoản không hợp lệ.');
-    const actions = [db.prepare('UPDATE students SET active = ? WHERE id = ?').bind(Number(data.active), student[1])];
-    if (!data.active) actions.push(db.prepare('DELETE FROM sessions WHERE student_id = ?').bind(student[1]));
-    const [result] = await db.batch(actions);
-    if (!result.meta.changes) fail(404, 'Không tìm thấy học sinh.');
-    return json({ ok: true });
+    columns.push('active = ?');
+    values.push(Number(data.active));
   }
+  if (Object.hasOwn(data, 'name')) {
+    columns.push('name = ?');
+    values.push(field(data, 'name', 1, 100));
+  }
+  if (student && Object.hasOwn(data, 'class_name')) {
+    columns.push('class_name = ?');
+    values.push(field(data, 'class_name', 1, 30));
+  }
+  if (Object.hasOwn(data, 'password')) {
+    columns.push('salt = ?', 'password_hash = ?');
+    values.push(...await newPassword(data));
+  }
+  if (!columns.length) fail(400, 'Chưa có thông tin cần cập nhật.');
+  const actions = [db.prepare(`UPDATE ${table} SET ${columns.join(', ')} WHERE id = ?`).bind(...values, id)];
+  if (data.active === false || Object.hasOwn(data, 'password')) {
+    actions.push(db.prepare(`DELETE FROM sessions WHERE ${student ? 'student_id' : 'teacher_id'} = ?`).bind(id));
+  }
+  const label = data.active === false ? 'Khóa tài khoản' : data.active === true ? 'Mở khóa tài khoản'
+    : data.password ? 'Cấp lại mật khẩu' : 'Cập nhật tài khoản';
+  actions.push(db.prepare(`INSERT INTO admin_audit (action, target)
+    SELECT ?, ? || '/' || username FROM ${table} WHERE id = ?`).bind(label, table, id));
+  const [result] = await db.batch(actions);
+  if (!result.meta.changes) fail(404, 'Không tìm thấy tài khoản.');
+  return json({ ok: true });
+}
+async function oversight(db, path, method, data) {
+  if (path === '/api/admin/audit' && method === 'GET') {
+    const { results } = await db.prepare('SELECT action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 100').all();
+    return json(results);
+  }
+  const match = path.match(/^\/api\/admin\/(lessons|exams)\/hide$/);
+  if (!match || method !== 'POST') return;
+  const table = match[1];
+  const id = field(data, 'id', 1, 64);
+  const [result] = await db.batch([
+    db.prepare(`UPDATE ${table} SET published = 0 WHERE id = ? AND published = 1`).bind(id),
+    db.prepare(`INSERT INTO admin_audit (action, target)
+      SELECT ?, title FROM ${table} WHERE id = ? AND changes() = 1`)
+      .bind(table === 'lessons' ? 'Ẩn bài giảng' : 'Ẩn đề kiểm tra', id)
+  ]);
+  if (!result.meta.changes) fail(404, 'Nội dung đã ẩn hoặc không còn tồn tại.');
+  return json({ ok: true });
+}
+async function content(db, path, method, data, teacher = null) {
   if (path === '/api/admin/lessons' && method === 'GET') {
-    const {results} = await db.prepare('SELECT * FROM lessons ORDER BY position IS NULL, position, rowid').all();
+    const {results} = await db.prepare('SELECT * FROM lessons WHERE (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) ORDER BY position IS NULL, position, rowid').bind(teacher, teacher).all();
     return json(results);
   }
   if (path === '/api/admin/lessons' && method === 'POST') {
@@ -160,15 +248,15 @@ async function admin(db, path, method, data) {
     if (data.id) {
       const id = field(data, 'id', 1, 64);
       const result = hasMetadata
-        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, volume = ?, position = ?, label = ? WHERE id = ?')
-          .bind(...values, volume, position, label, id).run()
-        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ? WHERE id = ?')
-          .bind(...values, id).run();
+        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, volume = ?, position = ?, label = ? WHERE id = ? AND (? IS NULL OR teacher_id = ?)')
+          .bind(...values, volume, position, label, id, teacher, teacher).run()
+        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ? WHERE id = ? AND (? IS NULL OR teacher_id = ?)')
+          .bind(...values, id, teacher, teacher).run();
       if (!result.meta.changes) fail(404, 'Không tìm thấy bài học.');
       return json({ ok: true });
     }
-    await db.prepare('INSERT INTO lessons (title, topic, content, published, volume, position, label, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(...values, volume, position, label, crypto.randomUUID()).run();
+    await db.prepare('INSERT INTO lessons (title, topic, content, published, volume, position, label, id, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(...values, volume, position, label, crypto.randomUUID(), teacher).run();
     return json({ ok: true }, 201);
   }
   fail(404, 'Không tìm thấy chức năng.');
@@ -208,8 +296,9 @@ async function api(request, env, path) {
   if (path === '/api/register' && method === 'POST') {
     const ip = request.headers.get('cf-connecting-ip') || 'local';
     await limit(db, 'register-ip:' + await digest(ip), 60, 600);
-    return createStudent(db, data);
+    return createAccount(db, data);
   }
+  if (path === '/api/teacher/login' && method === 'POST') return login(request, env, db, data, 'teacher');
   if (path === '/api/admin/login' && method === 'POST') return login(request, env, db, data, 'admin');
   if (path === '/api/logout' && method === 'POST') {
     const hash = await sessionHash(request);
@@ -220,13 +309,19 @@ async function api(request, env, path) {
   if (!session) fail(401, 'Vui lòng đăng nhập.');
   if (path === '/api/session' && method === 'GET') return json({
     role: session.role, name: session.name, class_name: session.class_name,
+    ...(session.teacher_id ? { teacher_id: session.teacher_id } : {}),
     tutor_enabled: session.role === 'student' && Boolean(env.OPENAI_API_KEY)
   });
   if (path.startsWith('/api/admin/')) {
     if (session.role !== 'admin') fail(403, 'Chức năng dành cho quản trị viên.');
-    const response = await assessment.manage(db, path, method, data);
-    if (response) return response;
-    return admin(db, path, method, data);
+    return await accounts(db, path, method, data) ?? await oversight(db, path, method, data) ??
+      await assessment.manage(db, path, method, data) ?? content(db, path, method, data);
+  }
+  if (path.startsWith('/api/teacher/')) {
+    if (session.role !== 'teacher') fail(403, 'Chức năng dành cho giáo viên.');
+    const route = path.replace('/api/teacher/', '/api/admin/');
+    return await assessment.manage(db, route, method, data, session.teacher_id) ??
+      content(db, route, method, data, session.teacher_id);
   }
   if (session.role !== 'student') fail(403, 'Chức năng dành cho học sinh.');
   if (path === '/api/lessons' && method === 'GET') {

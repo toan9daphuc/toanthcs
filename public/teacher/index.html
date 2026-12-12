@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101d35">
+<title>Giáo viên | Toán 7 Đa Phúc</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body data-role="teacher">
+<header class="masthead"><div class="frame bar">
+<a class="brand" href="/"><span class="sigil" aria-hidden="true">π</span><span>Toán 7 <small>Đa Phúc</small></span></a>
+<nav><a href="/">Học sinh</a><a href="/teacher/">Giáo viên</a><a href="/admin/">Quản trị</a><button id="logout" class="quiet" hidden>Đăng xuất</button></nav>
+</div></header>
+<main class="frame">
+<section id="login" class="login-layout">
+<div class="welcome"><p class="eyebrow">Dành cho giáo viên</p>
+<h1>Soạn bài và đề kiểm tra</h1>
+<p>Soạn bài giảng, chuẩn bị đề kiểm tra và theo dõi kết quả.</p>
+</div>
+<form id="login-form" class="panel login-card">
+<h2>Đăng nhập</h2>
+<label>Tên đăng nhập<input name="username" required minlength="3" maxlength="32" autocomplete="username"></label>
+<label>Mật khẩu<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+<button class="primary" type="submit">Đăng nhập</button>
+</form></section>
+<p id="status" role="status" aria-live="polite" hidden></p>
+<section id="workspace" hidden>
+<div class="section-head"><div><p class="eyebrow">Đa Phúc</p><h1>Soạn bài và đề kiểm tra</h1></div></div>
+<p id="teacher-name"></p>
+<div class="actions workspace-nav" aria-label="Khu vực soạn thảo">
+<button type="button" class="quiet" data-panel="lessons-panel">Bài giảng</button>
+<button type="button" class="quiet" data-panel="bank-panel">Ngân hàng câu hỏi</button>
+<button type="button" class="quiet" data-panel="exams-panel">Đề kiểm tra</button>
+<button type="button" class="quiet" data-panel="results-panel">Kết quả</button>
+</div>
+<section id="lessons-panel" class="panel workspace-panel" data-workspace-panel><h2>Bài giảng</h2>
+<div class="admin-grid">
+<div>
+<form id="lesson-form">
+<input type="hidden" name="id">
+<label>Tên bài<input name="title" maxlength="150" required></label>
+<label>Chủ đề<input name="topic" maxlength="100" required></label>
+<div class="fields"><label>Tập sách<select name="volume"><option value="">Chưa xếp tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
+<label>Thứ tự<input type="number" name="position" min="1" max="9999"></label></div>
+<label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
+<div class="actions" aria-label="Thêm phần vào bài giảng">
+<button type="button" class="quiet" data-lesson-block="Lý thuyết">Thêm lý thuyết</button>
+<button type="button" class="quiet" data-lesson-block="Ví dụ có lời giải">Thêm ví dụ</button>
+<button type="button" class="quiet" data-lesson-block="Vận dụng">Thêm vận dụng</button>
+</div>
+<label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
+<p class="muted">Nội dung đang soạn được giữ trong tab này. Bấm Lưu bài học để lưu lên hệ thống.</p>
+<label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
+<div class="actions"><button class="primary">Lưu bài học</button><button id="preview-lesson" type="button" class="quiet">Xem trước</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button></div>
+</form>
+<section id="lesson-preview" class="preview" hidden><h3 id="preview-title"></h3><div id="preview-content"></div></section>
+</div>
+<div><label>Tìm bài giảng<input id="manage-lesson-search" type="search"></label>
+<ul id="manage-lessons" class="record-list"></ul></div>
+</div></section>
+<section id="bank-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Ngân hàng câu hỏi</h2>
+<div class="admin-grid"><div>
+<form id="question-form">
+<input name="id" type="hidden">
+<label>Chuyên đề<input name="topic" maxlength="100" required></label>
+<label>Câu hỏi<textarea name="prompt" maxlength="1000" required></textarea></label>
+<label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
+<div id="question-options" class="control-group">
+<label>Phương án A<input name="choice0" maxlength="300"></label>
+<label>Phương án B<input name="choice1" maxlength="300"></label>
+<label>Phương án C<input name="choice2" maxlength="300"></label>
+<label>Phương án D<input name="choice3" maxlength="300"></label>
+<label>Phương án đúng<select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
+</div>
+<label>Đáp án ngắn (khi có trả lời ngắn hoặc dùng để luyện tập)<input name="short_answer" maxlength="200"></label>
+<label>Mức độ<select name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
+<label>Gợi ý<input name="hint" maxlength="500"></label>
+<label>Lời giải<textarea name="explanation" maxlength="1500" required></textarea></label>
+<label class="check"><input type="checkbox" name="practice"> Dùng cho luyện tập</label>
+<label class="check"><input type="checkbox" name="active" checked> Đang hoạt động</label>
+<div class="actions"><button class="primary">Lưu câu hỏi</button><button id="new-question" class="quiet" type="button">Câu hỏi mới</button></div>
+</form></div><div>
+<label>Tìm trong ngân hàng<input id="question-search" type="search"></label>
+<div class="fields">
+<label>Loại câu<select id="filter-type"><option value="">Tất cả</option><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
+<label>Mức độ<select id="filter-level"><option value="">Tất cả</option><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
+<label>Mục đích<select id="filter-purpose"><option value="">Tất cả</option><option value="1">Luyện tập</option><option value="0">Kiểm tra</option></select></label>
+</div><ul id="question-records" class="record-list"></ul></div></div></section>
+<section id="exams-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Đề kiểm tra</h2>
+<div class="admin-grid">
+<form id="exam-form">
+<input name="id" type="hidden">
+<label>Tên đề<input name="title" maxlength="150" required></label>
+<label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="180" value="45" required></label>
+<p id="exam-summary" aria-live="polite"></p>
+<fieldset><legend>Câu hỏi dành riêng cho kiểm tra</legend><label>Lọc câu chưa chọn<input id="exam-search" type="search"></label><div id="exam-question-list" class="question-picker"></div></fieldset>
+<label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
+<div class="actions"><button class="primary">Lưu đề</button><button id="preview-exam" class="quiet" type="button">Xem trước</button><button id="new-exam" class="quiet" type="button">Đề mới</button></div>
+</form><div><section id="exam-preview" class="preview" hidden></section><ul id="exam-records" class="record-list"></ul></div>
+</div></section>
+<section id="results-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Kết quả kiểm tra gần đây</h2>
+<label>Tìm theo tên, lớp hoặc đề<input id="results-search" type="search"></label>
+<ul id="exam-results" class="record-list"></ul>
+<h3>Thống kê theo câu</h3>
+<div class="actions">
+<label>Đề kiểm tra<select id="report-exam" required></select></label>
+<button id="load-report" type="button" class="quiet">Xem thống kê</button>
+</div>
+<p id="report-count" aria-live="polite"></p>
+<ul id="report-questions" class="record-list"></ul>
+</section>
+</section>
+</main>
+</body>
+</html>

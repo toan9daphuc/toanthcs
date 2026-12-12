@@ -3,12 +3,46 @@ import { setupBoard } from './board.mjs';
 export function setupClassroom({ el, api, node, button, onSubmit, queued, status }) {
   let generation = 0;
 
-  if (document.body.dataset.role === 'admin') {
+  if (document.body.dataset.role === 'teacher') {
     const form = el('question-form');
     const examForm = el('exam-form');
     let questions = [];
     let exams = [];
-    let editingExam = null;
+    let results = [];
+    const picker = el('exam-question-list');
+    const picked = () => [...picker.querySelectorAll('input:checked')].map(input => input.value);
+
+    function updatePicker() {
+      const query = searchText(el('exam-search').value);
+      const ids = picked();
+      const checked = [...picker.children].filter(item => item.querySelector('input').checked);
+      checked.forEach((item, index) => {
+        const [up, down] = item.querySelectorAll('button');
+        up.disabled = index === 0;
+        down.disabled = index === checked.length - 1;
+      });
+      for (const item of picker.children) {
+        const input = item.querySelector('input');
+        item.hidden = !input.checked && !searchText(item.dataset.search).includes(query);
+        item.querySelector('.actions').hidden = !input.checked;
+      }
+      const choice = ids.filter(id => questions.find(q => q.id === id)?.choices.length).length;
+      const short = ids.length - choice;
+      const split = choice && short ? ' · 4 điểm trắc nghiệm + 6 điểm trả lời ngắn'
+        : ids.length ? ' · 10 điểm, chia đều' : '';
+      el('exam-summary').textContent = choice + ' câu trắc nghiệm · ' + short + ' câu trả lời ngắn' + split;
+      el('exam-preview').hidden = true;
+    }
+
+    function move(item, direction) {
+      const checked = [...picker.children].filter(row => row.querySelector('input').checked);
+      const other = checked[checked.indexOf(item) + direction];
+      if (other) {
+        if (direction < 0) other.before(item);
+        else other.after(item);
+        updatePicker();
+      }
+    }
 
     function editQuestion(question) {
       form.reset();
@@ -24,23 +58,34 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
 
     function editExam(exam) {
       examForm.reset();
-      editingExam = exam;
+      el('exam-search').value = '';
       for (const key of ['id', 'title', 'minutes']) if (exam) examForm.elements[key].value = exam[key];
       examForm.elements.published.checked = Boolean(exam?.published);
       const selected = exam?.question_ids || [];
       const ordered = [...selected.map(id => questions.find(q => q.id === id)).filter(Boolean),
         ...questions.filter(q => !selected.includes(q.id))];
-      el('exam-question-list').replaceChildren(...ordered.filter(q => (!q.practice && q.active) || selected.includes(q.id))
+      picker.replaceChildren(...ordered.filter(q => (!q.practice && q.active) || selected.includes(q.id))
         .map(q => {
           const label = node('label', '', 'check');
+          const item = node('div', '', 'exam-picker-row');
+          item.dataset.search = q.topic + ' ' + q.prompt;
           const input = node('input');
           input.type = 'checkbox';
           input.name = 'question_ids';
           input.value = q.id;
           input.checked = selected.includes(q.id);
           label.append(input, node('span', q.prompt + (q.active && !q.practice ? '' : ' (không khả dụng)')));
-          return label;
+          const controls = node('div', '', 'actions');
+          const up = button('↑', () => move(item, -1));
+          const down = button('↓', () => move(item, 1));
+          up.setAttribute('aria-label', 'Đưa câu lên');
+          down.setAttribute('aria-label', 'Đưa câu xuống');
+          controls.append(up, down);
+          item.append(label, controls);
+          return item;
         }));
+      updatePicker();
+
     }
 
     function row(title, description, action) {
@@ -54,32 +99,110 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
 
     function renderBank() {
       const query = searchText(el('question-search').value);
-      el('question-records').replaceChildren(...questions.filter(q => searchText(q.topic + ' ' + q.prompt).includes(query))
-        .map(q => row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') + (q.active ? '' : ' · Đã ẩn'),
-          button('Sửa', () => { editQuestion(q); form.elements.topic.focus(); }))));
+      const type = el('filter-type').value;
+      const level = el('filter-level').value;
+      const purpose = el('filter-purpose').value;
+      const rows = questions.filter(q => searchText(q.topic + ' ' + q.prompt).includes(query) &&
+        (!type || type === (q.choices.length ? 'choice' : 'short')) &&
+        (!level || level === String(q.level)) && (!purpose || purpose === String(q.practice)));
+      el('question-records').replaceChildren(...rows.map(q => {
+        const controls = node('div', '', 'actions');
+        const open = (question) => { editQuestion(question); form.elements.topic.focus(); };
+        if (q.teacher_id) controls.append(button('Sửa', () => open(q)));
+        controls.append(button('Nhân bản', () => open({ ...q, id: '' })));
+        return row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') +
+          (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls);
+      }));
+      if (!rows.length) el('question-records').append(node('li', 'Không tìm thấy câu hỏi.'));
+    }
+
+    function renderResults() {
+      const query = searchText(el('results-search').value);
+      const rows = results.filter(entry => searchText([entry.name, entry.class_name, entry.title].join(' ')).includes(query));
+      el('exam-results').replaceChildren(...rows.map(entry =>
+        row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+      if (!rows.length) el('exam-results').append(node('li', 'Chưa có kết quả phù hợp.'));
     }
 
     async function load() {
       const current = generation;
-      const result = await Promise.all([api('admin/questions'), api('admin/exams'), api('admin/results')]);
+      const result = await Promise.all([api('teacher/questions'), api('teacher/exams'), api('teacher/results')]);
       if (current !== generation) return;
-      [questions, exams] = result;
+      const ongoing = picker.childElementCount ? {
+        id: examForm.elements.id.value, title: examForm.elements.title.value, minutes: examForm.elements.minutes.value,
+        question_ids: picked(), published: examForm.elements.published.checked
+      } : null;
+      [questions, exams, results] = result;
       renderBank();
-      editExam(exams.find(exam => exam.id === editingExam?.id));
-      el('exam-records').replaceChildren(...exams.map(exam =>
-        row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
-          (exam.published ? 'Đã công bố' : 'Bản nháp'),
-          button('Sửa', () => { editExam(exam); examForm.elements.title.focus(); }))));
-      el('exam-results').replaceChildren(...result[2].map(entry =>
-        row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+      editExam(ongoing);
+      el('exam-records').replaceChildren(...exams.map(exam => {
+        const controls = node('div', '', 'actions');
+        const open = (value) => { editExam(value); examForm.elements.title.focus(); };
+        if (exam.teacher_id) controls.append(button('Sửa', () => open(exam)));
+        controls.append(button('Nhân bản', () => open({ ...exam, id: '', published: false })));
+        return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
+          (exam.published ? 'Đã công bố' : 'Bản nháp') + (exam.teacher_id ? '' : ' · Mẫu'), controls);
+      }));
+      const select = el('report-exam');
+      const selection = select.value;
+      const placeholder = node('option', 'Chọn đề');
+      placeholder.value = '';
+      select.replaceChildren(placeholder, ...exams.filter(exam => exam.teacher_id).map(exam => {
+        const option = node('option', exam.title);
+        option.value = exam.id;
+        return option;
+      }));
+      select.value = [...select.options].some(option => option.value === selection) ? selection : '';
+      if (select.value !== selection) clearReport();
+      renderResults();
     }
 
+    function clearReport() {
+      el('report-count').textContent = '';
+      el('report-questions').replaceChildren();
+    }
+
+    el('report-exam').addEventListener('change', clearReport);
+    el('load-report').onclick = queued(el('load-report'), async () => {
+      const id = el('report-exam').value;
+      if (!id) return;
+      const current = generation;
+      const report = await api('teacher/results/' + id);
+      if (generation !== current || el('report-exam').value !== id) return;
+      el('report-count').textContent = report.attempts + ' lượt nộp gần nhất';
+      el('report-questions').replaceChildren(...report.questions.map(q =>
+        row(q.prompt, q.wrong + ' sai · ' + q.blank + ' bỏ trống · ' + q.total + ' lượt gặp câu này')));
+    });
     el('question-search').addEventListener('input', renderBank);
+    for (const id of ['filter-type', 'filter-level', 'filter-purpose']) el(id).addEventListener('change', renderBank);
+    el('results-search').addEventListener('input', renderResults);
+    el('exam-search').addEventListener('input', updatePicker);
+    picker.addEventListener('change', updatePicker);
+    el('preview-exam').onclick = () => {
+      if (!examForm.reportValidity()) return;
+      const preview = el('exam-preview');
+      const list = node('ol');
+      for (const id of picked()) {
+        const question = questions.find(q => q.id === id);
+        const item = node('li', question.prompt);
+        if (question.choices.length) {
+          const options = node('ol');
+          options.type = 'A';
+          options.append(...question.choices.map(choice => node('li', choice)));
+          item.append(options);
+        }
+        list.append(item);
+      }
+      preview.replaceChildren(node('h3', examForm.elements.title.value),
+        node('p', examForm.elements.minutes.value + ' phút'), list);
+      preview.hidden = false;
+      preview.scrollIntoView({ block: 'nearest' });
+    };
     form.elements.type.addEventListener('change', () => { el('question-options').hidden = form.elements.type.value === 'short'; });
     el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
     el('new-exam').onclick = () => { editExam(); examForm.elements.title.focus(); };
     onSubmit('question-form', async data => {
-      await api('admin/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, data.choice3],
+      await api('teacher/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, data.choice3],
         correct: Number(data.correct), level: Number(data.level), active: form.elements.active.checked,
         practice: form.elements.practice.checked });
       editQuestion();
@@ -87,7 +210,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       status('Đã lưu câu hỏi.');
     });
     onSubmit('exam-form', async data => {
-      await api('admin/exams', { ...data, minutes: Number(data.minutes), published: examForm.elements.published.checked,
+      await api('teacher/exams', { ...data, minutes: Number(data.minutes), published: examForm.elements.published.checked,
         question_ids: new FormData(examForm).getAll('question_ids') });
       editExam();
       await load();
@@ -97,7 +220,10 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       generation++;
       questions = [];
       exams = [];
-      el('question-search').value = '';
+      results = [];
+      el('report-exam').replaceChildren();
+      clearReport();
+      for (const id of ['question-search', 'filter-type', 'filter-level', 'filter-purpose', 'results-search']) el(id).value = '';
       editQuestion();
       editExam();
       for (const id of ['question-records', 'exam-records', 'exam-results']) el(id).replaceChildren();

@@ -1,3 +1,4 @@
+import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -58,7 +59,8 @@ function show(value) {
   el('workspace').hidden = !session;
   el('logout').hidden = !session;
   if (!session) {
-    classroom.reset();
+    classroom?.reset();
+    admin?.reset();
     el('login-form').reset();
     selected = null;
     lessons = [];
@@ -69,10 +71,10 @@ function show(value) {
       el('lesson-detail').hidden = true;
       el('lessons').replaceChildren();
       el('answer').textContent = '';
-    } else {
-      el('students').replaceChildren();
+    } else if (role === 'teacher') {
       el('manage-lessons').replaceChildren();
-      el('student-form').reset();
+      el('manage-lesson-search').value = '';
+      el('teacher-name').textContent = '';
       editLesson();
     }
   }
@@ -81,7 +83,11 @@ async function openWorkspace(value) {
   if (value.role !== role) return show(null);
   show(value);
   if (role === 'admin') {
-    await Promise.all([loadStudents(), loadManagedLessons(), classroom.load()]);
+    await admin.load();
+  } else if (role === 'teacher') {
+    el('teacher-name').textContent = 'Xin chào, ' + value.name;
+    await Promise.all([loadManagedLessons(), classroom.load()]);
+    restoreLessonDraft();
   } else {
     el('greeting').textContent = 'Chào ' + value.name;
     el('class-name').textContent = 'Lớp ' + value.class_name;
@@ -146,7 +152,11 @@ function selectLesson(lesson) {
 }
 function renderLesson() {
   el('lesson-title').textContent = selected.title;
-  el('lesson-content').replaceChildren(...selected.content.split(/\n{2,}/).map(block => {
+  renderLessonContent(el('lesson-content'), selected.content);
+  el('complete').hidden = Boolean(selected.completed_at);
+}
+function renderLessonContent(target, content) {
+  target.replaceChildren(...content.split(/\n{2,}/).map(block => {
     const section = node('section');
     const [title, ...lines] = block.split('\n');
     if (['Lý thuyết', 'Ví dụ có lời giải', 'Vận dụng'].includes(title)) {
@@ -154,7 +164,6 @@ function renderLesson() {
     } else section.append(node('p', block));
     return section;
   }));
-  el('complete').hidden = Boolean(selected.completed_at);
 }
 function record(title, details, control) {
   const row = node('li', '');
@@ -163,64 +172,105 @@ function record(title, details, control) {
   row.append(text, control);
   return row;
 }
-async function loadStudents() {
-  const students = await api('admin/students');
-  if (!session) return;
-  el('students').replaceChildren(...students.map(student => {
-    const toggle = button(student.active ? 'Khóa' : 'Mở khóa');
-    toggle.onclick = queued(toggle, async () => {
-      await api('admin/students/' + student.id, { active: !student.active });
-      await loadStudents();
-      status(student.active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
-    });
-    return record(student.name,
-      student.class_name + ' · ' + student.username + ' · ' + student.completed + ' bài đã học' +
-      (student.active ? '' : ' · Đã khóa'), toggle);
-  }));
-  if (!students.length) el('students').append(node('li', 'Chưa có học sinh.'));
-}
 async function loadManagedLessons() {
-  const result = await api('admin/lessons');
-  if (!session) return;
-  el('manage-lessons').replaceChildren(...result.map(lesson =>
-    record(lesson.title, lesson.topic + (lesson.published ? ' · Đã công bố' : ' · Bản nháp'),
-      button('Chỉnh sửa', () => editLesson(lesson, true)))));
+  const current = session;
+  const result = await api('teacher/lessons');
+  if (current !== session) return;
+  lessons = result;
+  renderManagedLessons();
+}
+function renderManagedLessons() {
+  const query = searchText(el('manage-lesson-search').value);
+  const result = lessons.filter(lesson => searchText(lesson.title + ' ' + lesson.topic).includes(query));
+  el('manage-lessons').replaceChildren(...result.map(lesson => {
+    const controls = node('div', '', 'actions');
+    if (lesson.teacher_id) controls.append(button('Chỉnh sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
+    controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
+    return record(lesson.title, lesson.topic + (lesson.published ? ' · Đã công bố' : ' · Bản nháp') +
+      (lesson.teacher_id ? '' : ' · Bài mẫu'), controls);
+  }));
 }
 function editLesson(lesson, focus = false) {
+  el('lesson-preview').hidden = true;
   const form = el('lesson-form');
   form.reset();
   form.elements.id.value = lesson?.id || '';
   for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   form.elements.published.checked = Boolean(lesson?.published);
-  el('new-lesson').hidden = !lesson;
+  el('new-lesson').hidden = false;
   if (focus) form.elements.title.focus();
 }
-const classroom = setupClassroom({ el, api, node, button, onSubmit, queued, status });
+
+function lessonDraftKey() {
+  return 'lesson-draft:' + session.teacher_id;
+}
+function saveLessonDraft() {
+  if (!session) return;
+  const form = el('lesson-form');
+  const data = Object.fromEntries(new FormData(form));
+  data.published = form.elements.published.checked;
+  try { sessionStorage.setItem(lessonDraftKey(), JSON.stringify(data)); } catch {}
+}
+function clearLessonDraft() {
+  try { sessionStorage.removeItem(lessonDraftKey()); } catch {}
+}
+function restoreLessonDraft() {
+  if (!session) return;
+  let data;
+  try { data = JSON.parse(sessionStorage.getItem(lessonDraftKey())); } catch {}
+  if (data && (!data.id || lessons.some(lesson => lesson.id === data.id && lesson.teacher_id))) editLesson(data);
+}
+const tools = { el, api, node, button, onSubmit, queued, status, record };
+const classroom = role === 'admin' ? null : setupClassroom(tools);
+const admin = role === 'admin' ? setupAdmin(tools) : null;
+const panelButtons = [...document.querySelectorAll('[data-panel]')];
+function showPanel(id) {
+  for (const item of panelButtons) item.setAttribute('aria-pressed', String(item.dataset.panel === id));
+  for (const panel of document.querySelectorAll('[data-workspace-panel]')) panel.hidden = panel.id !== id;
+}
+for (const item of panelButtons) item.onclick = () => showPanel(item.dataset.panel);
+if (panelButtons.length) showPanel(panelButtons[0].dataset.panel);
 onSubmit('login-form', async (data, form) => {
-  await api(role === 'admin' ? 'admin/login' : 'login', data);
+  await api(role === 'student' ? 'login' : role + '/login', data);
   form.reset();
   await openWorkspace(await api('session'));
 });
 el('logout').addEventListener('click', queued(el('logout'), async () => {
   await api('logout', {});
+  if (role === 'teacher') clearLessonDraft();
   show(null);
   el('login-form').querySelector('input').focus();
 }));
-if (role === 'admin') {
-  onSubmit('student-form', async (data, form) => {
-    await api('admin/students', data);
-    form.reset();
-    await loadStudents();
-    status('Đã tạo tài khoản học sinh.');
-  });
+if (role === 'teacher') {
+  el('lesson-form').addEventListener('input', saveLessonDraft);
+  for (const item of document.querySelectorAll('[data-lesson-block]')) item.onclick = () => {
+    const content = el('lesson-form').elements.content;
+    const heading = item.dataset.lessonBlock;
+    const addition = (content.value.trim() ? '\n\n' : '') + heading + '\n';
+    if (content.value.length + addition.length > content.maxLength) return;
+    content.value += addition;
+    content.focus();
+    content.setSelectionRange(content.value.length, content.value.length);
+    saveLessonDraft();
+  };
+  el('manage-lesson-search').addEventListener('input', renderManagedLessons);
+  el('preview-lesson').onclick = () => {
+    const form = el('lesson-form');
+    if (!form.reportValidity()) return;
+    el('preview-title').textContent = form.elements.title.value;
+    renderLessonContent(el('preview-content'), form.elements.content.value);
+    el('lesson-preview').hidden = false;
+    el('lesson-preview').scrollIntoView({ block: 'nearest' });
+  };
   onSubmit('lesson-form', async (data, form) => {
-    await api('admin/lessons', { ...data, published: form.elements.published.checked });
+    await api('teacher/lessons', { ...data, published: form.elements.published.checked });
+    clearLessonDraft();
     editLesson();
     await loadManagedLessons();
     status('Đã lưu bài học.');
   });
-  el('new-lesson').addEventListener('click', () => editLesson(null, true));
-} else {
+  el('new-lesson').addEventListener('click', () => { clearLessonDraft(); editLesson(null, true); });
+} else if (role === 'student') {
   el('lesson-search').addEventListener('input', renderCatalog);
   el('lesson-volume').addEventListener('change', renderCatalog);
   el('show-register').addEventListener('click', () => showRegistration(true));

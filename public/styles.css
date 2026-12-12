@@ -120,3 +120,17 @@ select {
   .catalog-filters { grid-template-columns: 1fr; }
   .course-row { align-items: flex-start; padding-inline: 12px; }
 }
+
+.workspace-nav { margin-bottom: 18px; }
+.workspace-nav [aria-pressed="true"] { background: #23458a; color: white; }
+.workspace-panel { margin-bottom: 24px; }
+.workspace-panel h2 { margin-top: 0; }
+.workspace-panel .record-list { margin-top: 12px; }
+.workspace-panel .actions { flex-wrap: wrap; }
+.preview { margin-top: 18px; padding: 15px; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
+#preview-content { white-space: pre-wrap; }
+.exam-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 5px; }
+.exam-picker-row .actions { flex-shrink: 0; }
+dialog { width: min(440px, calc(100% - 24px)); border: 1px solid var(--border); border-radius: 12px; padding: 22px; color: inherit; }
+dialog::backdrop { background: #101d3580; }
+#account-error { color: #891f31; }

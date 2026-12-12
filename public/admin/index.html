@@ -5,19 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101d35">
 <title>Quản trị | Toán 7 Đa Phúc</title>
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="/styles.css">
 <script type="module" src="/app.mjs"></script>
 </head>
 <body data-role="admin">
 <header class="masthead"><div class="frame bar">
 <a class="brand" href="/"><span class="sigil" aria-hidden="true">π</span><span>Toán 7 <small>Đa Phúc</small></span></a>
-<nav><a href="/">Trang học sinh</a><button id="logout" class="quiet" hidden>Đăng xuất</button></nav>
+<nav><a href="/">Học sinh</a><a href="/teacher/">Giáo viên</a><a href="/admin/">Quản trị</a><button id="logout" class="quiet" hidden>Đăng xuất</button></nav>
 </div></header>
 <main class="frame">
 <section id="login" class="login-layout">
 <div class="welcome"><p class="eyebrow">Dành cho quản trị viên</p>
-<h1>Quản trị lớp học</h1>
-<p>Quản lý bài học, tài khoản học sinh và theo dõi tiến độ.</p>
+<h1>Quản trị hệ thống</h1>
+<p>Quản lý tài khoản giáo viên, học sinh và theo dõi nội dung đã công bố.</p>
 </div>
 <form id="login-form" class="panel login-card">
 <h2>Đăng nhập</h2>
@@ -26,64 +27,66 @@
 </form></section>
 <p id="status" role="status" aria-live="polite" hidden></p>
 <section id="workspace" hidden>
-<div class="section-head"><div><p class="eyebrow">Đa Phúc</p><h1>Quản trị lớp học</h1></div></div>
+<h1>Quản trị hệ thống</h1>
+<div class="actions workspace-nav" aria-label="Khu vực quản trị">
+<button type="button" class="quiet" data-panel="teachers-panel">Giáo viên</button>
+<button type="button" class="quiet" data-panel="students-panel">Học sinh</button>
+<button type="button" class="quiet" data-panel="content-panel">Nội dung và kết quả</button>
+</div>
+<section id="teachers-panel" class="panel workspace-panel" data-workspace-panel >
+<h2>Tài khoản giáo viên</h2>
 <div class="admin-grid">
-<section class="panel"><h2>Học sinh</h2>
-<form id="student-form">
+<form id="teachers-form">
+<h3>Tạo tài khoản</h3>
 <label>Họ và tên<input name="name" maxlength="100" required></label>
-<div class="fields"><label>Lớp<input name="class_name" maxlength="30" required></label>
-<label>Tên đăng nhập<input name="username" minlength="3" maxlength="32" required></label></div>
+
+<label>Tên đăng nhập<input name="username" minlength="3" maxlength="32" required></label>
 <label>Mật khẩu ban đầu<input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label>
 <button class="primary">Tạo tài khoản</button>
-</form><ul id="students" class="record-list"></ul></section>
-<section class="panel"><h2>Bài học</h2>
-<form id="lesson-form">
-<input type="hidden" name="id">
-<label>Tên bài<input name="title" maxlength="150" required></label>
-<label>Chủ đề<input name="topic" maxlength="100" required></label>
-<div class="fields"><label>Tập sách<select name="volume"><option value="">Chưa xếp tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
-<label>Thứ tự<input type="number" name="position" min="1" max="9999"></label></div>
-<label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
-<label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
-<label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
-<div class="actions"><button class="primary">Lưu bài học</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button></div>
-</form><ul id="manage-lessons" class="record-list"></ul></section>
-</div>
-<div class="admin-grid assessment-admin">
-<section class="panel"><h2>Ngân hàng câu hỏi</h2>
-<form id="question-form">
-<input name="id" type="hidden">
-<label>Chuyên đề<input name="topic" maxlength="100" required></label>
-<label>Câu hỏi<textarea name="prompt" maxlength="1000" required></textarea></label>
-<label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
-<div id="question-options" class="control-group">
-<label>Phương án A<input name="choice0" maxlength="300"></label>
-<label>Phương án B<input name="choice1" maxlength="300"></label>
-<label>Phương án C<input name="choice2" maxlength="300"></label>
-<label>Phương án D<input name="choice3" maxlength="300"></label>
-<label>Phương án đúng<select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
-</div>
-<label>Đáp án ngắn (khi có trả lời ngắn hoặc dùng để luyện tập)<input name="short_answer" maxlength="200"></label>
-<label>Mức độ<select name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
-<label>Gợi ý<input name="hint" maxlength="500"></label>
-<label>Lời giải<textarea name="explanation" maxlength="1500" required></textarea></label>
-<label class="check"><input type="checkbox" name="practice"> Dùng cho luyện tập</label>
-<label class="check"><input type="checkbox" name="active" checked> Đang hoạt động</label>
-<div class="actions"><button class="primary">Lưu câu hỏi</button><button id="new-question" class="quiet" type="button">Câu hỏi mới</button></div>
 </form>
-<label>Tìm trong ngân hàng<input id="question-search" type="search"></label>
-<ul id="question-records" class="record-list"></ul></section>
-<section class="panel"><h2>Đề kiểm tra</h2>
-<form id="exam-form">
-<input name="id" type="hidden">
-<label>Tên đề<input name="title" maxlength="150" required></label>
-<label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="180" value="45" required></label>
-<fieldset><legend>Câu hỏi dành riêng cho kiểm tra</legend><div id="exam-question-list" class="question-picker"></div></fieldset>
-<label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
-<div class="actions"><button class="primary">Lưu đề</button><button id="new-exam" class="quiet" type="button">Đề mới</button></div>
-</form><ul id="exam-records" class="record-list"></ul>
-<h3>Kết quả kiểm tra gần đây</h3><ul id="exam-results" class="record-list"></ul></section>
+<div><label>Tìm tài khoản<input id="teachers-search" type="search"></label><ul id="teachers" class="record-list"></ul></div>
 </div>
+</section>
+<section id="students-panel" class="panel workspace-panel" data-workspace-panel hidden>
+<h2>Tài khoản học sinh</h2>
+<div class="admin-grid">
+<form id="students-form">
+<h3>Tạo tài khoản</h3>
+<label>Họ và tên<input name="name" maxlength="100" required></label>
+<label>Lớp<input name="class_name" maxlength="30" required></label>
+<label>Tên đăng nhập<input name="username" minlength="3" maxlength="32" required></label>
+<label>Mật khẩu ban đầu<input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label>
+<button class="primary">Tạo tài khoản</button>
+</form>
+<div>
+<form id="students-import">
+<h3>Nhập học sinh từ CSV</h3>
+<p class="muted">Dùng CSV UTF-8, tối đa 30 học sinh mỗi lượt. Hàng đầu gồm <code>username,name,class_name,password</code>.</p>
+<label>Tệp CSV<input name="file" type="file" accept=".csv,text/csv" required></label>
+<button class="quiet">Nhập danh sách</button>
+</form>
+<label>Tìm tài khoản<input id="students-search" type="search"></label><ul id="students" class="record-list"></ul></div>
+</div>
+</section>
+<section id="content-panel" class="panel workspace-panel" data-workspace-panel hidden>
+<h2>Nội dung và kết quả</h2>
+<label>Tìm bài giảng, đề hoặc kết quả<input id="oversight-search" type="search"></label>
+<div class="admin-grid"><section><h3>Bài giảng</h3><ul id="oversight-lessons" class="record-list"></ul></section>
+<section><h3>Đề kiểm tra</h3><ul id="oversight-exams" class="record-list"></ul></section></div>
+<h3>Kết quả gần đây</h3><ul id="oversight-results" class="record-list"></ul>
+<h3>Hoạt động quản trị gần đây</h3><ul id="oversight-audit" class="record-list"></ul>
+</section>
+<dialog id="account-dialog">
+<form id="account-edit">
+<h2>Chỉnh sửa tài khoản</h2>
+<label>Họ và tên<input name="name" maxlength="100" required></label>
+<label id="edit-class">Lớp<input name="class_name" maxlength="30"></label>
+<label>Mật khẩu mới<input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password"></label>
+<p class="muted">Bỏ trống mật khẩu nếu chỉ sửa thông tin.</p>
+<p id="account-error" role="alert"></p>
+<div class="actions"><button class="primary">Lưu thay đổi</button><button type="button" id="cancel-account" class="quiet">Hủy</button></div>
+</form>
+</dialog>
 </section>
 </main>
 </body>
