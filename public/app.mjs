@@ -162,12 +162,47 @@ function renderLesson() {
   el('complete').hidden = Boolean(selected.completed_at);
 }
 function renderLessonContent(target, content) {
-  target.replaceChildren(...content.split(/\n{2,}/).map(block => {
-    const section = node('section');
-    const [title, ...lines] = block.split('\n');
-    if (['Lý thuyết', 'Ví dụ có lời giải', 'Vận dụng'].includes(title)) {
-      section.append(node('h3', title), node('p', lines.join('\n')));
-    } else section.append(node('p', block));
+  const headings = new Set(['Mục tiêu', 'Lời giảng', 'Lý thuyết', 'Ví dụ có lời giải', 'Vận dụng', 'Ghi nhớ']);
+  target.replaceChildren(...content.split(/\r?\n(?:\r?\n)+/).map(block => {
+    const [title, ...lines] = block.split(/\r?\n/);
+    const section = node(title === 'Lời giảng' ? 'details' : 'section', '', 'lesson-block');
+    if (!headings.has(title)) {
+      section.append(node('p', block));
+      return section;
+    }
+    section.append(node(title === 'Lời giảng' ? 'summary' : 'h3', title));
+    if (title === 'Lời giảng') {
+      const script = node('p', lines.join('\n'));
+      script.dataset.narration = '';
+      section.append(script);
+      return section;
+    }
+    let list;
+    for (const line of lines) {
+      const illustration = line.match(/^\[Hình: (\d{1,2}(?:-van-dung)?)\] (.+)$/);
+      const bullet = line.match(/^(-|\d+\.) (.+)$/);
+      if (bullet) {
+        const tag = bullet[1] === '-' ? 'ul' : 'ol';
+        if (list?.localName !== tag) {
+          list = node(tag);
+          section.append(list);
+        }
+        list.append(node('li', bullet[2]));
+        continue;
+      }
+      list = null;
+      if (illustration) {
+        const figure = node('figure', '', 'lesson-illustration');
+        const img = node('img');
+        img.src = '/lesson-figures/' + illustration[1] + '.svg';
+        img.alt = '';
+        img.loading = 'lazy';
+        figure.append(img, node('figcaption', illustration[2]));
+        section.append(figure);
+      } else if (line.startsWith('• ')) {
+        section.append(node('h4', line.slice(2)));
+      } else if (line) section.append(node('p', line));
+    }
     return section;
   }));
 }
@@ -190,10 +225,10 @@ function renderManagedLessons() {
   const result = lessons.filter(lesson => searchText(lesson.title + ' ' + lesson.topic).includes(query));
   el('manage-lessons').replaceChildren(...result.map(lesson => {
     const controls = node('div', '', 'actions');
-    if (lesson.teacher_id) controls.append(button('Chỉnh sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
+    controls.append(button('Chỉnh sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
     return record(lesson.title, lesson.topic + (lesson.published ? ' · Đã công bố' : ' · Bản nháp') +
-      (lesson.teacher_id ? '' : ' · Bài mẫu'), controls);
+      (lesson.teacher_id ? '' : ' · Bài mẫu dùng chung'), controls);
   }));
 }
 function editLesson(lesson, focus = false) {
@@ -201,6 +236,8 @@ function editLesson(lesson, focus = false) {
   const form = el('lesson-form');
   form.reset();
   form.elements.id.value = lesson?.id || '';
+  form.elements.revision.value = lesson?.id ? lesson.revision ?? '' : '';
+  el('shared-lesson-notice').hidden = !lesson?.id || Boolean(lesson.teacher_id);
   for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   form.elements.published.checked = Boolean(lesson?.published);
   el('new-lesson').hidden = false;
@@ -224,7 +261,10 @@ function restoreLessonDraft() {
   if (!session) return;
   let data;
   try { data = JSON.parse(sessionStorage.getItem(lessonDraftKey())); } catch {}
-  if (data && (!data.id || lessons.some(lesson => lesson.id === data.id && lesson.teacher_id))) editLesson(data);
+  if (!data) return;
+  const source = lessons.find(lesson => lesson.id === data.id);
+  if (data.id && !source) return;
+  editLesson({ ...data, teacher_id: source?.teacher_id });
 }
 const tools = { el, api, node, button, onSubmit, queued, status, record };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
@@ -270,7 +310,7 @@ if (role === 'teacher') {
     el('lesson-preview').scrollIntoView({ block: 'nearest' });
   };
   onSubmit('lesson-form', async (data, form) => {
-    await api('teacher/lessons', { ...data, published: form.elements.published.checked });
+    await api('teacher/lessons', { ...data, revision: data.revision === '' ? null : Number(data.revision), published: form.elements.published.checked });
     clearLessonDraft();
     editLesson();
     await loadManagedLessons();

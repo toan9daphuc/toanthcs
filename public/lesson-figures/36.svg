@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 142" fill="#142c4e" font-size="13">
+        <path d="M56 47h115l47-27H103Z" fill="#d7eaff" stroke="#2162b7" stroke-width="2"/>
+        <path d="M171 47l47-27v65l-47 28Z" fill="#cef0e9" stroke="#127a71" stroke-width="2"/>
+        <path d="M56 47h115v66H56Z" fill="#f4f9ff" stroke="#2162b7" stroke-width="2"/>
+        <text x="112" y="130" text-anchor="middle">Dài</text><text x="164" y="17">Rộng</text><text x="18" y="81">Cao</text>
+</svg>

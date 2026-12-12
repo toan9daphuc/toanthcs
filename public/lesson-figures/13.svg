@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 149" width="352" height="149" aria-labelledby="hinh-title hinh-desc" role="img">
+              <title id="hinh-title">Hai tam giác ABC và DEF bằng nhau</title>
+              <desc id="hinh-desc">Đỉnh A tương ứng với D, B với E và C với F. Các cạnh tương ứng có cùng số vạch.</desc>
+              <defs>
+                <g id="tam-giac">
+                  <path d="M62 26 25 117h116Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+                  <path d="m39 69 9 4m48-1 8-7m-3 13 8-7m-31 41v10m5-10v10m5-10v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </g>
+              </defs>
+              <use href="#tam-giac" color="#2162b7" fill="#d7eaff"/>
+              <use href="#tam-giac" x="185" color="#127a71" fill="#cef0e9"/>
+              <g fill="#142c4e" font-size="14" font-weight="700" text-anchor="middle">
+                <text x="61" y="18">A</text><text x="22" y="138">B</text><text x="145" y="138">C</text>
+                <text x="246" y="18">D</text><text x="207" y="138">E</text><text x="330" y="138">F</text>
+              </g>
+              <text x="176" y="92" fill="#3a5270" font-size="26" text-anchor="middle">=</text>
+            </svg>

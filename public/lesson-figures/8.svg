@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 142" fill="#142c4e" font-size="13">
+        <path d="M73 30 207 110M73 110 207 30" fill="none" stroke="#2162b7" stroke-width="2.5"/>
+        <path d="M119 58a24 24 0 0 0 0 24l21-12zM161 82a24 24 0 0 0 0-24l-21 12z" fill="#79addf"/>
+        <text x="140" y="90" text-anchor="middle">O</text>
+</svg>

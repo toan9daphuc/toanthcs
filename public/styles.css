@@ -143,3 +143,11 @@ dialog::backdrop { background: #101d3580; }
 .review-list [aria-pressed="true"] { background: #23458a; color: white; }
 #document-records { overflow: auto; max-height: 22rem; }
 @media (max-width: 700px) { .document-editor { grid-template-columns: 1fr; } }
+
+#lesson-content .lesson-block, #preview-content .lesson-block, #lesson-exercise .lesson-block { margin-block: 18px; }
+.lesson-block summary { cursor: pointer; font-weight: 700; }
+.lesson-block h4 { margin: 14px 0 5px; }
+.lesson-block li { margin-block: 4px; }
+.lesson-illustration { margin: 14px 0; }
+.lesson-illustration img { display: block; width: min(350px, 100%); height: auto; }
+.lesson-illustration figcaption { color: var(--muted); }

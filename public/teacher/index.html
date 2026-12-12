@@ -42,16 +42,20 @@
 <div>
 <form id="lesson-form">
 <input type="hidden" name="id">
+<input type="hidden" name="revision">
 <label>Tên bài<input name="title" maxlength="150" required></label>
 <label>Chủ đề<input name="topic" maxlength="100" required></label>
 <div class="fields"><label>Tập sách<select name="volume"><option value="">Chưa xếp tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
 <label>Thứ tự<input type="number" name="position" min="1" max="9999"></label></div>
 <label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
 <div class="actions" aria-label="Thêm phần vào bài giảng">
+<button type="button" class="quiet" data-lesson-block="Mục tiêu">Thêm mục tiêu</button>
+<button type="button" class="quiet" data-lesson-block="Lời giảng">Thêm lời giảng</button>
 <button type="button" class="quiet" data-lesson-block="Lý thuyết">Thêm lý thuyết</button>
 <button type="button" class="quiet" data-lesson-block="Ví dụ có lời giải">Thêm ví dụ</button>
 <button type="button" class="quiet" data-lesson-block="Vận dụng">Thêm vận dụng</button>
 </div>
+<p id="shared-lesson-notice" class="muted" hidden>Bài mẫu dùng chung. Thay đổi đã lưu sẽ áp dụng cho bài này trên toàn hệ thống.</p>
 <label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
 <p class="muted">Nội dung đang soạn được giữ trong tab này. Bấm Lưu bài học để lưu lên hệ thống.</p>
 <label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
@@ -93,7 +97,7 @@
 <label>Phương án A<input name="choice0" maxlength="300"></label>
 <label>Phương án B<input name="choice1" maxlength="300"></label>
 <label>Phương án C<input name="choice2" maxlength="300"></label>
-<label>Phương án D<input name="choice3" maxlength="300"></label>
+<label>Phương án D (nếu có)<input name="choice3" maxlength="300"></label>
 <label>Phương án đúng<select name="correct"><option value="-1">Chưa xác định</option><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
 </div>
 <label id="document-answer">Đáp án đề xuất<textarea name="answer" rows="2" maxlength="3000"></textarea></label>

@@ -1,10 +1,10 @@
 # Giáo viên AI Toán 7 – Đa Phúc
 
 - `/` là trang học sinh. Học sinh tìm bài theo chương và tập sách, nghe lời giảng bằng giọng đọc của trình duyệt, luyện tập theo mức độ, làm đề có giới hạn thời gian và xem lại điểm. Bảng vẽ hình học dùng được trong các màn hình học và kiểm tra.
-- `/teacher/` là trang giáo viên. Giáo viên soạn và xem trước bài giảng, quản lý ngân hàng câu hỏi của mình, sắp xếp câu trong đề, công bố nội dung và xem kết quả đề do mình soạn. Giáo viên có thể nhân bản nội dung mẫu. Đề chỉ nhận câu hỏi dành riêng cho kiểm tra và giữ nội dung câu hỏi tại thời điểm công bố.
+- `/teacher/` là trang giáo viên. Giáo viên soạn và xem trước bài giảng, quản lý ngân hàng câu hỏi của mình, sắp xếp câu trong đề, công bố nội dung và xem kết quả đề do mình soạn. Giáo viên có thể sửa trực tiếp bài giảng mẫu dùng chung hoặc nhân bản để soạn bài riêng. Bài luyện tập và vận dụng của bài mẫu có thể chỉnh sửa từ ngân hàng câu hỏi. Đề chỉ nhận câu hỏi dành riêng cho kiểm tra và giữ nội dung câu hỏi tại thời điểm công bố.
 - `/admin/` là trang quản trị. Quản trị viên tạo, sửa và khóa tài khoản giáo viên hoặc học sinh, cấp lại mật khẩu, tra cứu bài giảng, đề, kết quả và ẩn nội dung đã công bố. Lớp là thông tin trên tài khoản học sinh. Bài giảng và đề đã công bố xuất hiện cho mọi học sinh.
 
-Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học, tiến độ, câu hỏi, đề và lượt làm. Migration khởi tạo danh mục 51 mục và 6 đề mẫu. Điểm được tính trên máy chủ theo thang 10. Đề có cả hai dạng câu chia 4 điểm trắc nghiệm và 6 điểm trả lời ngắn. Khi hết giờ, máy chủ chấm bản nháp đã lưu.
+Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học, tiến độ, câu hỏi, đề và lượt làm. Migration khởi tạo 51 bài học, ôn tập và thực hành cùng 6 đề mẫu. Mỗi bài có mục tiêu, lời giảng, lý thuyết, ví dụ, luyện tập và vận dụng đối chiếu với nội dung của Trung tâm Đa Phúc. Điểm được tính trên máy chủ theo thang 10. Đề có cả hai dạng câu chia 4 điểm trắc nghiệm và 6 điểm trả lời ngắn. Khi hết giờ, máy chủ chấm bản nháp đã lưu.
 
 ## Soạn đề từ tài liệu
 

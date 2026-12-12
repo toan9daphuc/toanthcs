@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 119" width="152" height="119" role="img" aria-labelledby="hinh-van-dung">
+              <title id="hinh-van-dung">Tam giác ABC cân tại A, với D là trung điểm của BC</title>
+              <path d="M76 25 23 92h106Z" fill="#d7eaff" stroke="#2162b7" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M76 25v67" stroke="#127a71" stroke-width="2.4"/>
+              <path d="m45 55 9 7m44 0 9-7M47 88v8m5-8v8m48-8v8m5-8v8" stroke="#173c6c" stroke-width="1.7" stroke-linecap="round"/>
+              <g fill="#142c4e" font-size="14" font-weight="700" text-anchor="middle">
+                <text x="76" y="18">A</text><text x="21" y="111">B</text>
+                <text x="76" y="111">D</text><text x="131" y="111">C</text>
+              </g>
+            </svg>

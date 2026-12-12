@@ -123,7 +123,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       el('question-records').replaceChildren(...rows.map(q => {
         const controls = node('div', '', 'actions');
         const open = (question) => { editQuestion(question); form.elements.topic.focus(); };
-        if (q.teacher_id) controls.append(button('Sửa', () => open(q)));
+        if (q.teacher_id || q.lesson_id) controls.append(button('Sửa', () => open(q)));
         controls.append(button('Nhân bản', () => open({ ...q, id: '' })));
         return row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') +
           (q.essay ? ' · Tự luận' : '') + (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls);
@@ -226,7 +226,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
     el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
     el('new-exam').onclick = () => { editExam(); examForm.elements.title.focus(); };
     onSubmit('question-form', async data => {
-      await api('teacher/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, data.choice3],
+      await api('teacher/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, ...(data.choice3?.trim() ? [data.choice3] : [])],
         correct: Number(data.correct), level: Number(data.level), active: form.elements.active.checked,
         practice: form.elements.practice.checked });
       editQuestion();
@@ -490,7 +490,8 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
   el('listen').onclick = () => {
     if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', true);
     window.speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(el('lesson-title').textContent + '. ' + el('lesson-content').textContent);
+    const script = el('lesson-content').querySelector('[data-narration]') || el('lesson-content');
+    const speech = new SpeechSynthesisUtterance(el('lesson-title').textContent + '. ' + script.textContent);
     speech.lang = 'vi-VN';
     window.speechSynthesis.speak(speech);
   };
@@ -519,9 +520,16 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       target.replaceChildren();
       const questions = await api('practice/start', { lesson_id: lesson.id });
       if (request !== lessonRequest || view !== 'lesson-detail' || !questions.length) return;
-      const section = node('div');
-      target.append(node('h3', 'Luyện tập'), section);
-      practice(section, questions, false);
+      const exercises = questions.filter(question => !question.application);
+      const application = questions.filter(question => question.application);
+      for (const [heading, list, short] of [['Luyện tập', exercises, false], ['Vận dụng', application, true]]) {
+        if (!list.length) continue;
+        const section = node('section', '', 'lesson-block');
+        const work = node('div');
+        section.append(node('h3', heading), work);
+        target.append(section);
+        practice(work, list, short);
+      }
     }
   };
 }

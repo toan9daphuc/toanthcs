@@ -1,5 +1,9 @@
-const publicQuestions = (questions, practice = false) => questions.map(({ id, prompt, choices, hint }) =>
-  practice ? { id, prompt, choices: [], hint } : { id, prompt, choices });
+const publicQuestions = (questions, practice = false) => questions.map(({ id, prompt, choices, hint, lesson_application }) =>
+  practice ? { id, prompt, choices: [], hint } : { id, prompt, choices, ...(lesson_application ? { application: true, hint } : {}) });
+
+const availablePractice = `q.practice = 1 AND q.active = 1 AND (q.lesson_id IS NULL OR EXISTS (
+  SELECT 1 FROM lessons l WHERE l.id = q.lesson_id AND l.published = 1
+))`;
 const decode = (question) => ({ ...question, choices: JSON.parse(question.choices) });
 const normalize = value => value.toLowerCase().normalize('NFC').trim().replace(/[−–]/g, '-').replace(/\s+/g, ' ');
 function number(value) {
@@ -36,7 +40,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
     return questions.map(question => {
       const chosen = Object.hasOwn(answers, question.id) ? answers[question.id] : null;
       const correct = question.choices.length ? question.correct : question.short_answer;
-      return { ...question, chosen, isCorrect: matches(chosen, correct) };
+      const alternatives = question.choices.length ? [] : JSON.parse(question.accepted_answers || '[]');
+      return { ...question, chosen, isCorrect: matches(chosen, correct) || alternatives.some(value => matches(chosen, value)) };
     });
   }
 
@@ -56,19 +61,21 @@ export function assessmentRoutes({ json, fail, field, now }) {
   async function manage(db, path, method, data, teacher = null) {
     if (path === '/api/admin/questions') {
       if (method === 'GET') {
-        const { results } = await db.prepare('SELECT * FROM questions WHERE (? IS NULL OR teacher_id = ? OR (teacher_id IS NULL AND active = 1)) ORDER BY topic, rowid').bind(teacher, teacher).all();
+        const { results } = await db.prepare('SELECT * FROM questions WHERE (? IS NULL OR teacher_id = ? OR (teacher_id IS NULL AND (active = 1 OR lesson_id IS NOT NULL))) ORDER BY topic, rowid').bind(teacher, teacher).all();
         return json(results.map(decode));
       }
       const id = data.id || crypto.randomUUID();
       const essay = data.type === 'essay';
       const openAnswer = essay || data.type === 'short';
+      const choices = !openAnswer && Array.isArray(data.choices) ? data.choices.map(choice => typeof choice === 'string' ? choice.trim() : '') : [];
       if (!identifier(id) || ![1, 2, 3].includes(data.level) || typeof data.practice !== 'boolean' ||
-          (essay && data.practice) || (!openAnswer && (!Array.isArray(data.choices) || data.choices.length !== 4 ||
-          data.choices.some(choice => typeof choice !== 'string' || !choice.trim() || choice.length > 300) ||
-          new Set(data.choices.map(choice => choice.trim())).size !== 4 ||
-          !Number.isInteger(data.correct) || data.correct < 0 || data.correct > 3)) ||
-          typeof data.active !== 'boolean') fail(400, 'Cần bốn phương án khác nhau và một đáp án đúng.');
+          (essay && data.practice) || (!openAnswer && (![3, 4].includes(choices.length) || choices.some(choice => !choice || choice.length > 300) ||
+          new Set(choices).size !== choices.length || !Number.isInteger(data.correct) || data.correct < 0 || data.correct >= choices.length)) ||
+          typeof data.active !== 'boolean') fail(400, 'Cần ba hoặc bốn phương án khác nhau và một đáp án đúng.');
       const shortAnswer = field(data, 'short_answer', !essay && (openAnswer || data.practice) ? 1 : 0, 200);
+      if (data.type !== 'short' && await db.prepare('SELECT 1 FROM questions WHERE id = ? AND lesson_application = 1').bind(id).first()) {
+        fail(400, 'Câu vận dụng trong bài giảng dùng đáp án ngắn.');
+      }
       if ((data.practice || essay) && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
         WHERE json_each.value = ? AND (? = 1 OR exams.bank_only = 0) LIMIT 1`).bind(id, Number(data.practice)).first()) {
         fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng trước khi đổi loại câu.');
@@ -78,13 +85,14 @@ export function assessmentRoutes({ json, fail, field, now }) {
         ON CONFLICT(id) DO UPDATE SET topic = excluded.topic, prompt = excluded.prompt,
         choices = excluded.choices, correct = excluded.correct, explanation = excluded.explanation,
         active = excluded.active, level = excluded.level, short_answer = excluded.short_answer,
-        hint = excluded.hint, practice = excluded.practice, essay = excluded.essay
-        WHERE ? IS NULL OR questions.teacher_id = ?`)
+        hint = excluded.hint, practice = excluded.practice, essay = excluded.essay,
+        accepted_answers = CASE WHEN questions.short_answer IS excluded.short_answer THEN questions.accepted_answers ELSE '[]' END
+        WHERE ? IS NULL OR questions.teacher_id = ? OR (questions.teacher_id IS NULL AND questions.lesson_id IS NOT NULL)`)
         .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, essay ? 3500 : 1000),
-          JSON.stringify(openAnswer ? [] : data.choices.map(choice => choice.trim())), openAnswer ? 0 : data.correct,
+          JSON.stringify(choices), openAnswer ? 0 : data.correct,
           field(data, 'explanation', 1, essay ? 9002 : 1500), Number(data.active), data.level, shortAnswer || null,
           field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), teacher, teacher).run();
-      if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa câu hỏi do mình soạn.');
+      if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa câu hỏi của mình hoặc bài tập dùng chung.');
       return json({ id });
     }
     if (path === '/api/admin/exams') {
@@ -144,20 +152,20 @@ export function assessmentRoutes({ json, fail, field, now }) {
   async function student(db, path, method, studentId, data) {
     if (path === '/api/practice' && method === 'GET') {
       const { results } = await db.prepare(
-        'SELECT topic, level, COUNT(*) AS total FROM questions WHERE active = 1 AND practice = 1 GROUP BY topic, level ORDER BY topic, level'
+        `SELECT topic, level, COUNT(*) AS total FROM questions q WHERE ${availablePractice} GROUP BY topic, level ORDER BY topic, level`
       ).all();
       return json(results);
     }
     if (path === '/api/practice/start' && method === 'POST') {
       if (data.lesson_id) {
         const { results } = await db.prepare(`SELECT q.* FROM questions q JOIN lessons l ON l.id = q.lesson_id
-          WHERE l.id = ? AND l.published = 1 AND q.active = 1 AND q.practice = 1 ORDER BY q.rowid LIMIT 10`)
+          WHERE l.id = ? AND l.published = 1 AND q.active = 1 AND q.practice = 1 ORDER BY q.lesson_application, q.rowid LIMIT 10`)
           .bind(field(data, 'lesson_id', 1, 64)).all();
         return json(publicQuestions(results.map(decode)));
       }
       if (![1, 2, 3].includes(data.level)) fail(400, 'Chọn mức độ luyện tập.');
-      const { results } = await db.prepare(`SELECT * FROM questions WHERE topic = ? AND level = ?
-        AND active = 1 AND practice = 1 ORDER BY rowid LIMIT 10`)
+      const { results } = await db.prepare(`SELECT q.* FROM questions q WHERE q.topic = ? AND q.level = ?
+        AND ${availablePractice} ORDER BY q.rowid LIMIT 10`)
         .bind(field(data, 'topic', 1, 100), data.level).all();
       return json(publicQuestions(results.map(decode), true));
     }
@@ -165,7 +173,10 @@ export function assessmentRoutes({ json, fail, field, now }) {
       const ids = data.ids;
       if (!Array.isArray(ids) || !ids.length || ids.length > 10 || !ids.every(identifier) ||
           new Set(ids).size !== ids.length) fail(400, 'Danh sách câu hỏi không hợp lệ.');
-      const questions = (await questionsFor(db, ids)).filter(question => question.practice)
+      const { results } = await db.prepare(`SELECT q.* FROM questions q WHERE ${availablePractice}
+        AND q.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+      const byId = new Map(results.map(question => [question.id, decode(question)]));
+      const questions = ids.map(id => byId.get(id)).filter(Boolean)
         .map(question => data.short ? { ...question, choices: [] } : question);
       if (questions.length !== ids.length) fail(409, 'Câu hỏi đã thay đổi. Em hãy bắt đầu lượt luyện mới.');
       return json(grade(questions, readAnswers(data, questions)));
