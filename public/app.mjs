@@ -269,7 +269,7 @@ function renderManagedLessons() {
     const controls = node('div', '', 'actions record-actions');
     controls.append(button('Sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
-    if (lesson.teacher_id) controls.append(deleteButton('lessons', lesson.id, 'bài giảng', async () => {
+    if (lesson.teacher_id || lesson.id.startsWith('kntt7-bai-')) controls.append(deleteButton('lessons', lesson.id, 'bài giảng', async () => {
       if (el('lesson-form').elements.id.value === lesson.id) {
         editLesson();
         clearLessonDraft();

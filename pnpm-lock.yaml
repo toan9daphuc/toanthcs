@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      temml:
+        specifier: 0.14.1
+        version: 0.14.1
     devDependencies:
       wrangler:
         specifier: 4.173.1
@@ -627,6 +631,10 @@ packages:
     resolution: {integrity: sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g==}
     engines: {node: '>=18'}
 
+  temml@0.14.1:
+    resolution: {integrity: sha512-g4mi74qfAvLPLxI6QRnIIxOVhy3q7cZPMrXFWyh0JOVM47yYWpz5zd7n+Sk+aPDEue/t9rvSnxSW7KKvYPJHRg==}
+    engines: {node: '>=18.13.0'}
+
   tr46@0.0.3:
     resolution: {integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==}
 
@@ -1187,6 +1195,8 @@ snapshots:
       '@types/node': 26.6.12
 
   supports-color@10.2.2: {}
+
+  temml@0.14.1: {}
 
   tr46@0.0.3: {}
 

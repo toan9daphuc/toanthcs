@@ -1,5 +1,13 @@
 import { setupBoard } from './board.mjs';
 
+function paperLink(node, title, id, section) {
+  const link = node('a', title, 'quiet paper-link');
+  link.href = '/api/papers/' + encodeURIComponent(id) + '/' + section;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
 export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments }) {
   let generation = 0;
 
@@ -117,15 +125,16 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       const type = el('filter-type').value;
       const level = el('filter-level').value;
       const purpose = el('filter-purpose').value;
-      const rows = questions.filter(q => searchText(q.topic + ' ' + q.prompt).includes(query) &&
+      const rows = questions.filter(q => searchText(q.topic + ' ' + q.prompt + ' ' + q.id).includes(query) &&
         (!type || type === questionType(q)) &&
         (!level || level === String(q.level)) && (!purpose || purpose === String(q.practice)));
       el('question-records').replaceChildren(...rows.map(q => {
         const controls = node('div', '', 'actions record-actions');
         const open = (question) => { editQuestion(question); form.elements.topic.focus(); };
-        if (q.teacher_id || q.lesson_id) controls.append(button('Sửa', () => open(q)));
+        const sharedCourse = !q.teacher_id && q.id.startsWith('kntt7-');
+        if (q.teacher_id || q.lesson_id || sharedCourse) controls.append(button('Sửa', () => open(q)));
         controls.append(button('Nhân bản', () => open({ ...q, id: '' })));
-        if (q.teacher_id) controls.append(deleteButton('questions', q.id, 'câu hỏi', async () => {
+        if (q.teacher_id || sharedCourse) controls.append(deleteButton('questions', q.id, 'câu hỏi', async () => {
           if (form.elements.id.value === q.id) editQuestion();
           await load();
         }));
@@ -157,10 +166,22 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       el('exam-records').replaceChildren(...exams.map(exam => {
         const controls = node('div', '', 'actions record-actions');
         const open = (value) => { editExam(value); examForm.elements.title.focus(); };
-        const remove = exam.teacher_id ? deleteButton('exams', exam.id, 'đề thi', async () => {
+        const remove = exam.teacher_id || exam.paper ? deleteButton('exams', exam.id, 'đề thi', async () => {
           if (examForm.elements.id.value === exam.id) editExam();
           await Promise.all([load(), ...(exam.bank_only ? [refreshDocuments()] : [])]);
         }) : null;
+        if (exam.paper) {
+          controls.append(paperLink(node, 'Đề', exam.id, 'exam'), paperLink(node, 'Đáp án', exam.id, 'key'),
+            paperLink(node, 'Ma trận và đặc tả', exam.id, 'matrix'), button('Sửa câu hỏi', () => {
+              for (const id of ['filter-type', 'filter-level', 'filter-purpose']) el(id).value = '';
+              el('question-search').value = exam.id + '-c';
+              renderBank();
+              document.querySelector('[data-panel="bank-panel"]').click();
+              el('question-search').focus();
+            }), remove);
+          return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu/ý · ' +
+            (exam.published ? 'Đề tham khảo' : 'Đã ẩn'), controls);
+        }
         if (exam.bank_only) {
           const review = button('Xem đề', () =>
             document.dispatchEvent(new CustomEvent('open-document-draft', { detail: exam.document_id })));
@@ -463,7 +484,12 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     const rows = exams.map(exam => {
       const row = node('div', '', 'course-row');
       const details = node('div');
-      details.append(node('strong', exam.title), node('small', (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + ' câu'));
+      details.append(node('strong', exam.title), node('small',
+        (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + (exam.paper ? ' câu/ý · Bài làm trên giấy' : ' câu')));
+      if (exam.paper) {
+        row.append(details, paperLink(node, 'Xem đề', exam.id, 'exam'));
+        return row;
+      }
       const control = button(exam.bank_preview ? 'Xem đề' : exam.attempt_id ? 'Tiếp tục' : 'Bắt đầu làm bài');
       control.onclick = queued(control, async () => {
         if (attempt && attempt.id !== exam.attempt_id) throw new Error('Hãy nộp đề đang làm trước khi mở đề khác.');
@@ -506,7 +532,9 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       row.append(details, control);
       return row;
     });
-    list.replaceChildren(node('p', exams.length ? 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.' : 'Chưa có đề được công bố.'), ...rows);
+    const online = exams.some(exam => !exam.bank_preview);
+    list.replaceChildren(...(online ? [node('p', 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.')] :
+      exams.length ? [] : [node('p', 'Chưa có đề được công bố.')]), ...rows);
     if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry =>
       node('p', entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
     if (!attempt) {

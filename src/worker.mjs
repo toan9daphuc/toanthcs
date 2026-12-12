@@ -1,6 +1,7 @@
 import { documentRoutes } from './documents.mjs';
 import { assessmentRoutes } from './assessment.mjs';
 import { syncExam } from './exam-bank.mjs';
+import { renderPaper } from './papers.mjs';
 
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
@@ -232,7 +233,8 @@ async function oversight(db, path, method, data) {
 async function content(db, path, method, data, teacher = null) {
   if (path === '/api/admin/lessons/delete' && method === 'POST') {
     const result = await db.prepare(`UPDATE lessons SET deleted_at = unixepoch(), published = 0, revision = revision + 1
-      WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ?)`)
+      WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR
+        (teacher_id IS NULL AND id GLOB 'kntt7-bai-*'))`)
       .bind(field(data, 'id', 1, 64), teacher, teacher).run();
     if (!result.meta.changes) fail(404, 'Không tìm thấy bài giảng có thể xóa.');
     return json({ ok: true });
@@ -336,6 +338,12 @@ async function api(request, env, path) {
     ...(session.teacher_id ? { teacher_id: session.teacher_id } : {}),
     tutor_enabled: session.role === 'student' && Boolean(env.OPENAI_API_KEY)
   });
+  const paper = path.match(/^\/api\/papers\/([a-z0-9-]{1,64})\/(exam|key|matrix)$/);
+  if (paper && method === 'GET') {
+    const [, id, section] = paper;
+    if (session.role === 'student' && section !== 'exam') fail(403, 'Tài liệu dành cho giáo viên.');
+    return await renderPaper(db, id, section, session.role === 'student') ?? fail(404, 'Không tìm thấy đề.');
+  }
   if (path.startsWith('/api/admin/')) {
     if (session.role !== 'admin') fail(403, 'Chức năng dành cho quản trị viên.');
     return await accounts(db, path, method, data) ?? await oversight(db, path, method, data) ??

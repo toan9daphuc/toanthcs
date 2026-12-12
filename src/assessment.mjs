@@ -4,7 +4,11 @@ const publicQuestions = (questions, practice = false) => questions.map(({ id, pr
 const availablePractice = `q.deleted_at IS NULL AND q.practice = 1 AND q.active = 1 AND (q.lesson_id IS NULL OR EXISTS (
   SELECT 1 FROM lessons l WHERE l.id = q.lesson_id AND l.published = 1
 ))`;
-const decode = (question) => ({ ...question, choices: JSON.parse(question.choices) });
+const decode = (question) => ({
+  ...question,
+  choices: JSON.parse(question.choices),
+  level: question.recognition ? 0 : question.level
+});
 const normalize = value => value.toLowerCase().normalize('NFC').trim().replace(/[−–]/g, '-').replace(/\s+/g, ' ');
 function number(value) {
   const parts = value.replace(/\s+/g, '').replaceAll(',', '.').split('/');
@@ -62,13 +66,15 @@ export function assessmentRoutes({ json, fail, field, now }) {
     if (path === '/api/admin/questions/delete' && method === 'POST') {
       const id = field(data, 'id', 1, 64);
       const result = await db.prepare(`UPDATE questions SET deleted_at = unixepoch()
-        WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ?)
+        WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR
+          (teacher_id IS NULL AND id GLOB 'kntt7-*'))
         AND NOT EXISTS (SELECT 1 FROM exams, json_each(exams.question_ids)
           WHERE exams.deleted_at IS NULL AND exams.bank_only = 0 AND exams.bank_revision IS NULL
           AND json_each.value = questions.id)`).bind(id, teacher, teacher).run();
       if (!result.meta.changes) {
         const question = await db.prepare(`SELECT 1 FROM questions WHERE id = ?
-          AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ?)`).bind(id, teacher, teacher).first();
+          AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR
+            (teacher_id IS NULL AND id GLOB 'kntt7-*'))`).bind(id, teacher, teacher).first();
         if (!question) fail(404, 'Không tìm thấy câu hỏi có thể xóa.');
         fail(409, 'Câu hỏi đang được dùng trong một đề kiểm tra. Hãy bỏ câu hỏi khỏi đề trước khi xóa.');
       }
@@ -76,7 +82,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
     }
     if (path === '/api/admin/exams/delete' && method === 'POST') {
       const result = await db.prepare(`UPDATE exams SET deleted_at = unixepoch(), published = 0
-        WHERE id = ? AND deleted_at IS NULL AND bank_revision IS NULL AND (? IS NULL OR teacher_id = ?)`)
+        WHERE id = ? AND deleted_at IS NULL AND bank_revision IS NULL AND
+          (? IS NULL OR teacher_id = ? OR (teacher_id IS NULL AND paper_notes IS NOT NULL))`)
         .bind(field(data, 'id', 1, 64), teacher, teacher).run();
       if (!result.meta.changes) fail(404, 'Không tìm thấy đề kiểm tra có thể xóa.');
       return json({ ok: true });
@@ -90,7 +97,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
       const essay = data.type === 'essay';
       const openAnswer = essay || data.type === 'short';
       const choices = !openAnswer && Array.isArray(data.choices) ? data.choices.map(choice => typeof choice === 'string' ? choice.trim() : '') : [];
-      if (!identifier(id) || ![1, 2, 3].includes(data.level) || typeof data.practice !== 'boolean' ||
+      if (!identifier(id) || ![0, 1, 2, 3].includes(data.level) || (data.practice && data.level === 0) || typeof data.practice !== 'boolean' ||
           (essay && data.practice) || (!openAnswer && (![3, 4].includes(choices.length) || choices.some(choice => !choice || choice.length > 300) ||
           new Set(choices).size !== choices.length || !Number.isInteger(data.correct) || data.correct < 0 || data.correct >= choices.length)) ||
           typeof data.active !== 'boolean') fail(400, 'Cần ba hoặc bốn phương án khác nhau và một đáp án đúng.');
@@ -99,28 +106,43 @@ export function assessmentRoutes({ json, fail, field, now }) {
         fail(400, 'Câu vận dụng trong bài giảng dùng đáp án ngắn.');
       }
       if ((data.practice || essay) && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
-        WHERE exams.deleted_at IS NULL AND json_each.value = ? AND (? = 1 OR exams.bank_only = 0) LIMIT 1`).bind(id, Number(data.practice)).first()) {
+        WHERE exams.deleted_at IS NULL AND exams.paper_notes IS NULL AND json_each.value = ?
+          AND (? = 1 OR exams.bank_only = 0) LIMIT 1`).bind(id, Number(data.practice)).first()) {
         fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng trước khi đổi loại câu.');
       }
-      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id, essay)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const paperItem = await db.prepare(`SELECT q.essay, q.recognition, q.level, q.topic FROM questions q
+        WHERE q.id = ? AND EXISTS (SELECT 1 FROM exams, json_each(exams.question_ids)
+          WHERE exams.paper_notes IS NOT NULL AND exams.deleted_at IS NULL AND json_each.value = q.id)`)
+        .bind(id).first();
+      if (paperItem && (!data.active || data.practice || data.level !== (paperItem.recognition ? 0 : paperItem.level) ||
+        (paperItem.essay ? !essay : data.type === 'short' || essay || choices.length !== 4) || paperItem.topic !== data.topic)) {
+        fail(409, 'Câu thuộc đề tham khảo. Hãy giữ chủ đề, mức độ, loại câu và trạng thái hoạt động theo ma trận.');
+      }
+      const explanation = field(data, 'explanation', 1, essay ? 9002 : 1500);
+      if (paperItem?.essay && explanation.split(/\r?\n/).filter(line => line.trim()).length !== 2) {
+        fail(400, 'Hướng dẫn chấm cần hai dòng, mỗi dòng tương ứng 0,5 điểm.');
+      }
+      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id, essay, recognition)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET topic = excluded.topic, prompt = excluded.prompt,
         choices = excluded.choices, correct = excluded.correct, explanation = excluded.explanation,
         active = excluded.active, level = excluded.level, short_answer = excluded.short_answer,
-        hint = excluded.hint, practice = excluded.practice, essay = excluded.essay,
+        hint = excluded.hint, practice = excluded.practice, essay = excluded.essay, recognition = excluded.recognition,
         accepted_answers = CASE WHEN questions.short_answer IS excluded.short_answer THEN questions.accepted_answers ELSE '[]' END
         WHERE questions.deleted_at IS NULL AND
-          (? IS NULL OR questions.teacher_id = ? OR (questions.teacher_id IS NULL AND questions.lesson_id IS NOT NULL))`)
+          (? IS NULL OR questions.teacher_id = ? OR (questions.teacher_id IS NULL AND
+            (questions.lesson_id IS NOT NULL OR questions.id GLOB 'kntt7-*')))`)
         .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, essay ? 3500 : 1000),
           JSON.stringify(choices), openAnswer ? 0 : data.correct,
-          field(data, 'explanation', 1, essay ? 9002 : 1500), Number(data.active), data.level, shortAnswer || null,
-          field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), teacher, teacher).run();
+          explanation, Number(data.active), Math.max(data.level, 1), shortAnswer || null,
+          field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), Number(data.level === 0), teacher, teacher).run();
       if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa câu hỏi của mình hoặc bài tập dùng chung.');
       return json({ id });
     }
     if (path === '/api/admin/exams') {
       if (method === 'GET') {
         const { results } = await db.prepare(`SELECT exams.id, exams.title, exams.minutes, exams.question_ids, published, exams.teacher_id, bank_only,
+          exams.paper_notes IS NOT NULL AS paper,
           d.id AS document_id, EXISTS (
             SELECT 1 FROM json_each(d.questions) WHERE json_extract(value, '$.type') IN ('choice', 'short')
           ) AS has_online_questions FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
@@ -144,7 +166,8 @@ export function assessmentRoutes({ json, fail, field, now }) {
           WHERE q.deleted_at IS NOT NULL)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, minutes = excluded.minutes,
         question_ids = excluded.question_ids, published = excluded.published, published_questions = excluded.published_questions
-        WHERE exams.deleted_at IS NULL AND exams.bank_only = 0 AND exams.bank_revision IS NULL AND (? IS NULL OR exams.teacher_id = ?)`)
+        WHERE exams.deleted_at IS NULL AND exams.bank_only = 0 AND exams.bank_revision IS NULL AND exams.paper_notes IS NULL
+          AND (? IS NULL OR exams.teacher_id = ?)`)
         .bind(id, field(data, 'title', 1, 150), minutes, JSON.stringify(ids), Number(published), teacher,
           published ? JSON.stringify(questions) : null, JSON.stringify(ids), teacher, teacher).run();
       if (!result.meta.changes) fail(409, 'Đề hoặc câu hỏi đã thay đổi, hoặc bạn không có quyền sửa đề này.');
@@ -212,10 +235,10 @@ export function assessmentRoutes({ json, fail, field, now }) {
       return json(grade(questions, readAnswers(data, questions)));
     }
     if (path === '/api/exams' && method === 'GET') {
-      const { results } = await db.prepare(`SELECT id, title, CASE WHEN bank_preview = 0 THEN minutes END AS minutes,
-        json_array_length(question_ids) AS total, NULL AS attempt_id, bank_preview
+      const { results } = await db.prepare(`SELECT id, title, CASE WHEN bank_preview = 0 OR paper_notes IS NOT NULL THEN minutes END AS minutes,
+        json_array_length(question_ids) AS total, NULL AS attempt_id, bank_preview, paper_notes IS NOT NULL AS paper
         FROM exams WHERE published = 1 AND bank_only = 0
-        UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id, 0
+        UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id, 0, 0
         FROM attempts WHERE student_id = ? AND submitted_at IS NULL`).bind(studentId).all();
       const history = await db.prepare(`SELECT id, title, score, json_array_length(questions) AS total, submitted_at
         FROM attempts WHERE student_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 50`).bind(studentId).all();
@@ -225,7 +248,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
     if (path === '/api/exams/preview' && method === 'POST') {
       const id = field(data, 'id', 1, 64);
       const exam = await db.prepare(`SELECT title, published_questions FROM exams
-        WHERE id = ? AND published = 1 AND bank_only = 0 AND bank_preview = 1`).bind(id).first();
+        WHERE id = ? AND published = 1 AND bank_only = 0 AND bank_preview = 1 AND paper_notes IS NULL`).bind(id).first();
       if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
       return json({ title: exam.title, questions: publicQuestions(JSON.parse(exam.published_questions)) });
     }

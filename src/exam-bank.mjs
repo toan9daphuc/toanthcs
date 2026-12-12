@@ -52,7 +52,7 @@ export async function syncExam(db, data, field, fail) {
       question_ids = excluded.question_ids, published = excluded.published,
       published_questions = excluded.published_questions, bank_revision = excluded.bank_revision,
       bank_preview = excluded.bank_preview
-    WHERE exams.bank_revision < excluded.bank_revision`)
+    WHERE exams.deleted_at IS NULL AND exams.bank_revision < excluded.bank_revision`)
     .bind(id, title, minutes >= 1 && minutes <= 180 ? minutes : 1, JSON.stringify(questions.map(question => question.id)),
       Number(published), JSON.stringify(questions), revision, Number(preview)).run();
 }
