@@ -126,8 +126,9 @@ select {
 #exam-work > form { margin-top: 18px; }
 #exam-list > h3, .assessment-admin h3 { margin-top: 25px; }
 .quiz-question, fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 12px; }
-.quiz-question legend { font-weight: 700; padding-inline: 6px; }
-.quiz-option { margin-block: 8px; }
+.quiz-question legend { max-width: 100%; font-weight: 700; padding-inline: 6px; line-height: 1.65; }
+.quiz-option { margin-block: 8px; align-items: baseline; line-height: 1.65; }
+.quiz-question math { font-size: 1.12em; font-weight: 400; }
 .quiz-option input { width: 18px; flex: none; }
 .control-group { display: grid; gap: 8px; }
 .assessment-admin { margin-top: 20px; }

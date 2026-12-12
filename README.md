@@ -4,7 +4,7 @@
 - `/teacher/` là trang giáo viên. Giáo viên soạn và xem trước bài giảng, quản lý ngân hàng câu hỏi của mình, sắp xếp câu trong đề, công bố nội dung và xem kết quả đề do mình soạn. Giáo viên có thể sửa trực tiếp bài giảng mẫu dùng chung hoặc nhân bản để soạn bài riêng. Bài luyện tập và vận dụng của bài mẫu có thể chỉnh sửa từ ngân hàng câu hỏi. Đề chỉ nhận câu hỏi dành riêng cho kiểm tra và giữ nội dung câu hỏi tại thời điểm công bố.
 - `/admin/` là trang quản trị. Quản trị viên tạo, sửa và khóa tài khoản giáo viên hoặc học sinh, cấp lại mật khẩu, tra cứu bài giảng, đề, kết quả và ẩn nội dung đã công bố. Lớp là thông tin trên tài khoản học sinh. Bài giảng và đề đã công bố xuất hiện cho mọi học sinh.
 
-Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học, tiến độ, câu hỏi, đề và lượt làm. Bộ Toán 7 Kết nối tri thức với cuộc sống có 37 bài giảng, 113 câu hỏi và 4 đề tham khảo định kỳ. Giáo viên mở đề, đáp án hoặc ma trận và bản đặc tả từ Ngân hàng đề. Học sinh có thể mở bản xem trước trên giấy hoặc làm trực tuyến. Các đề tham khảo có 3 điểm trắc nghiệm và 7 điểm tự luận. Đề nhập có cả câu chấm tự động và tự luận dùng thang 4/6; đề nhập chỉ có một loại dùng toàn bộ 10 điểm cho loại đó. Máy chủ tự chấm câu có đáp án xác định và lưu câu tự luận để giáo viên chấm trong mục Kết quả. Khi hết giờ, hệ thống nộp bản nháp gần nhất đã lưu.
+Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học, tiến độ, câu hỏi, đề và lượt làm. Bộ Toán 7 Kết nối tri thức với cuộc sống có 37 bài giảng, 113 câu hỏi và 4 đề tham khảo định kỳ. Giáo viên mở đề, đáp án hoặc ma trận và bản đặc tả từ Ngân hàng đề. Học sinh làm đề trực tuyến trong mục Kiểm tra. Các đề tham khảo có 3 điểm trắc nghiệm và 7 điểm tự luận. Đề nhập có cả câu chấm tự động và tự luận dùng thang 4/6; đề nhập chỉ có một loại dùng toàn bộ 10 điểm cho loại đó. Máy chủ tự chấm câu có đáp án xác định và lưu câu tự luận để giáo viên chấm trong mục Kết quả. Khi hết giờ, hệ thống nộp bản nháp gần nhất đã lưu.
 
 ## Soạn đề từ tài liệu
 
@@ -14,7 +14,7 @@ Trong trang giáo viên, mở **Soạn từ tài liệu**, chọn đề thi ho�
 
 ### Ngân hàng Toán 7 trên Google Apps Script
 
-Đề đã duyệt ở ngân hàng Google Apps Script xuất hiện trong mục **Kiểm tra**. Đề gồm các câu trắc nghiệm có bốn lựa chọn A–D, đáp án xác định được và thời lượng từ 1 đến 180 phút có thể làm và chấm trực tuyến. Các đề còn lại có nút **Xem đề**. Chuyển đề đã duyệt vào thùng rác sẽ gỡ đề khỏi danh sách ở lần đồng bộ tiếp theo. Lượt làm đã mở vẫn giữ nội dung tại thời điểm bắt đầu.
+Đề đã duyệt ở ngân hàng Google Apps Script xuất hiện trong mục **Kiểm tra** nếu gồm các câu trắc nghiệm có bốn lựa chọn A–D, đáp án xác định được và thời lượng từ 1 đến 180 phút. Chuyển đề đã duyệt vào thùng rác sẽ gỡ đề khỏi danh sách ở lần đồng bộ tiếp theo. Lượt làm đã mở vẫn giữ nội dung tại thời điểm bắt đầu.
 
 Sau khi áp dụng migration và triển khai Worker, đặt cùng một khóa ngẫu nhiên 64 ký tự hex trong Cloudflare Worker secret và Google Apps Script Script Properties, đều tên `EXAM_BANK_KEY`. Thêm [ExamBankSync.gs](integrations/ExamBankSync.gs) vào dự án ngân hàng và chạy `caiDatDongBoDeToan7` bằng tài khoản giáo viên phụ trách để đồng bộ đề hiện có và cài lịch chạy mỗi 5 phút.
 

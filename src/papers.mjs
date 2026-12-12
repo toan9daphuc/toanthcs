@@ -1,22 +1,7 @@
-import temml from 'temml';
+import { escapeHtml as escape, mathHtml as math } from './math.mjs';
 
 const levels = ['NB', 'TH', 'VD', 'VDC'];
 const names = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Vận dụng cao'];
-const escape = value => String(value).replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-})[character]);
-
-export function paperMath(value) {
-  return value.split('$').map((part, index) => {
-    if (index % 2 === 0) return escape(part);
-    try {
-      return temml.renderToString(part, { throwOnError: true, trust: false });
-    } catch {
-      return escape('$' + part + '$');
-    }
-  }).join('');
-}
-const math = paperMath;
 const score = value => String(value).replace('.', ',');
 const label = question => levels[question.level] + ' · ' + score(question.points) + ' điểm';
 
@@ -116,10 +101,9 @@ export async function renderPaper(db, id, section, session) {
       e.paper_notes, d.questions AS document_questions
     FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id
     WHERE e.id = ? AND e.deleted_at IS NULL AND (
-      (e.paper_notes IS NOT NULL AND (e.published = 1 OR ? <> 'student')) OR
-      (e.bank_only = 1 AND d.approved = 1 AND e.teacher_id = d.teacher_id AND ? <> 'matrix' AND
-        ((? = 'student' AND e.published = 1 AND ? = 'exam') OR d.teacher_id = ?))
-    )`).bind(id, session.role, section, session.role, section,
+      e.paper_notes IS NOT NULL OR
+      (e.bank_only = 1 AND d.approved = 1 AND e.teacher_id = d.teacher_id AND ? <> 'matrix' AND d.teacher_id = ?)
+    )`).bind(id, section,
       session.role === 'teacher' ? session.teacher_id : null).first();
   if (!exam) return;
   const title = escape(exam.title);

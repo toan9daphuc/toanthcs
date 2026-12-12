@@ -342,7 +342,7 @@ async function api(request, env, path) {
   const paper = path.match(/^\/api\/papers\/([a-z0-9-]{1,64})\/(exam|key|matrix)$/);
   if (paper && method === 'GET') {
     const [, id, section] = paper;
-    if (session.role === 'student' && section !== 'exam') fail(403, 'Tài liệu dành cho giáo viên.');
+    if (session.role === 'student') fail(403, 'Tài liệu dành cho giáo viên.');
     return await renderPaper(db, id, section, session) ?? fail(404, 'Không tìm thấy đề.');
   }
   if (path.startsWith('/api/admin/')) {

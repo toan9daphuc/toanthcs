@@ -1,17 +1,21 @@
-import { paperMath, paperQuestions } from './papers.mjs';
+import { paperQuestions } from './papers.mjs';
+import { mathHtml } from './math.mjs';
 
 const essayLimit = 2500;
 const publicQuestions = (questions, practice = false) => questions.map(question => {
-  const { id, prompt, choices, hint, lesson_application, label, points, essay } = question;
-  if (practice) return { id, prompt, choices: [], hint };
+  const { id, prompt, choices, hint, lesson_application, label, essay } = question;
+  const promptHtml = mathHtml(prompt);
+  const formatted = promptHtml.includes('<math') ? { prompt_html: promptHtml } : {};
+  if (practice) return { id, prompt, choices: [], hint, ...formatted };
+  const choicesHtml = choices.map(mathHtml);
   return { id, prompt, choices, ...(essay ? { essay: true } : {}), ...(label ? { label } : {}),
     ...(lesson_application ? { application: true, hint } : {}),
-    ...(Number.isFinite(points) && /\$/.test(prompt + choices.join('')) ?
-      { prompt_html: paperMath(prompt), choices_html: choices.map(paperMath) } : {}) };
+    ...formatted, ...(choicesHtml.some(choice => choice.includes('<math')) ? { choices_html: choicesHtml } : {}) };
 });
 const visibleExam = `e.published = 1 AND e.deleted_at IS NULL AND
   (e.bank_only = 0 OR (d.approved = 1 AND d.teacher_id = e.teacher_id))`;
 const paperExam = '(e.paper_notes IS NOT NULL OR e.bank_only = 1)';
+const onlineExam = `${visibleExam} AND (e.bank_preview = 0 OR ${paperExam})`;
 const canGrade = '(e.teacher_id = ? OR (e.teacher_id IS NULL AND e.paper_notes IS NOT NULL))';
 const round = value => Math.round(value * 100) / 100;
 
@@ -284,24 +288,16 @@ export function assessmentRoutes({ json, fail, field, now }) {
       return json(grade(questions, readAnswers(data, questions)));
     }
     if (path === '/api/exams' && method === 'GET') {
-      const { results } = await db.prepare(`SELECT e.id, e.title, CASE WHEN e.bank_preview = 0 OR ${paperExam} THEN e.minutes END AS minutes,
-        json_array_length(e.question_ids) AS total, NULL AS attempt_id, e.bank_preview AND NOT ${paperExam} AS bank_preview,
-        ${paperExam} AS paper FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE ${visibleExam}
-        UNION ALL SELECT a.exam_id, a.title, NULL, json_array_length(a.questions), a.id, 0,
-          CASE WHEN ${visibleExam} AND ${paperExam} THEN 1 ELSE 0 END
-        FROM attempts a JOIN exams e ON e.id = a.exam_id LEFT JOIN document_drafts d ON d.exam_id = e.id
+      const { results } = await db.prepare(`SELECT e.id, e.title, e.minutes,
+        json_array_length(e.question_ids) AS total, NULL AS attempt_id, ${paperExam} AS paper
+        FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE ${onlineExam}
+        UNION ALL SELECT a.exam_id, a.title, NULL, json_array_length(a.questions), a.id, ${paperExam}
+        FROM attempts a JOIN exams e ON e.id = a.exam_id
         WHERE a.student_id = ? AND a.submitted_at IS NULL`).bind(studentId).all();
       const history = await db.prepare(`SELECT id, title, score, auto_score, essay_max, json_array_length(questions) AS total, submitted_at
         FROM attempts WHERE student_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 50`).bind(studentId).all();
       const openExams = new Set(results.filter(row => row.attempt_id).map(row => row.id));
       return json({ exams: results.filter(row => row.attempt_id || !openExams.has(row.id)), history: history.results });
-    }
-    if (path === '/api/exams/preview' && method === 'POST') {
-      const id = field(data, 'id', 1, 64);
-      const exam = await db.prepare(`SELECT title, published_questions FROM exams
-        WHERE id = ? AND published = 1 AND bank_only = 0 AND bank_preview = 1 AND paper_notes IS NULL`).bind(id).first();
-      if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
-      return json({ title: exam.title, questions: publicQuestions(JSON.parse(exam.published_questions)) });
     }
     if (path === '/api/exams/start' && method === 'POST') {
       const id = field(data, 'id', 1, 64);
@@ -309,8 +305,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
         .bind(studentId, id).first();
       if (!attempt) {
         const exam = await db.prepare(`SELECT e.*, d.questions AS document_questions FROM exams e
-          LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE e.id = ? AND ${visibleExam}
-          AND (e.bank_preview = 0 OR ${paperExam})`).bind(id).first();
+          LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE e.id = ? AND ${onlineExam}`).bind(id).first();
         if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
         const ids = JSON.parse(exam.question_ids);
         const paper = exam.paper_notes !== null || Boolean(exam.bank_only);
@@ -321,7 +316,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
         }
         await db.prepare(`INSERT INTO attempts (id, student_id, exam_id, title, questions, deadline)
           SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM exams e
-            LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE e.id = ? AND ${visibleExam})
+            LEFT JOIN document_drafts d ON d.exam_id = e.id WHERE e.id = ? AND ${onlineExam})
           ON CONFLICT(student_id, exam_id) WHERE submitted_at IS NULL DO NOTHING`)
           .bind(crypto.randomUUID(), studentId, id, exam.title, JSON.stringify(questions), now() + exam.minutes * 60, id).run();
         attempt = await db.prepare('SELECT * FROM attempts WHERE student_id = ? AND exam_id = ? AND submitted_at IS NULL')

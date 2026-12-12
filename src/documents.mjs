@@ -126,7 +126,7 @@ export function documentRoutes({ json, fail, field, limit }) {
       kind === 'exam' ? 'Trích nguyên văn các câu hỏi theo thứ tự và tự giải để đối chiếu đáp án.' :
         'Trích các bài tập có sẵn theo thứ tự. Nếu là dàn ý, soạn các câu hỏi dựa trên những nội dung được nêu.',
       'Tối đa ' + count + ' câu. Giữ số câu, các ý a/b/c, dữ kiện, ký hiệu, đơn vị và thứ tự A–D. Một câu tự luận nhiều ý vẫn là một câu.',
-      'Dùng Unicode hoặc phân số dạng (a/b) để hiển thị văn bản thuần. Mô tả các dữ kiện đọc được trong hình và biểu đồ. Không tự thêm dữ kiện còn thiếu.',
+      'Trong prompt, choices và explanation, đặt công thức LaTeX giữa hai dấu đô la, dùng \\dfrac, \\sqrt, \\left|…\\right| và số mũ có ngoặc nhọn. Giữ trường answer ở dạng văn bản thuần, dùng a/b cho đáp số phân số để chấm tự động. Mô tả dữ kiện đọc được trong hình và biểu đồ. Không tự thêm dữ kiện còn thiếu.',
       'type là choice nếu có đúng bốn lựa chọn, short nếu chấm được bằng một đáp án ngắn, essay nếu cần trình bày hoặc có nhiều ý.',
       'correct là 0–3 tương ứng A–D, hoặc -1 nếu không chắc hay không phải trắc nghiệm. choices rỗng nếu không phải trắc nghiệm.',
       'answer là kết quả hoặc tóm tắt đáp án, explanation ghi lời giải từng bước và các ý. Nếu câu mơ hồ, thiếu dữ kiện hoặc không có phương án đúng, để correct=-1 và mô tả vấn đề ở note.',

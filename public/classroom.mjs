@@ -401,7 +401,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
           input.value = choiceIndex;
           input.checked = draft[question.id] === choiceIndex;
           const option = node('span', String.fromCharCode(65 + choiceIndex) + '. ');
-          const content = node('span', choice);
+          const content = node('span', choice, 'bank-question');
           if (question.choices_html) content.innerHTML = question.choices_html[choiceIndex];
           option.append(content);
           label.append(input, option);
@@ -564,36 +564,9 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       const details = node('div');
       details.append(node('strong', exam.title), node('small',
         (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + (exam.paper ? ' câu/ý' : ' câu')));
-      const control = button(exam.bank_preview ? 'Xem đề' : exam.attempt_id ? 'Tiếp tục' : 'Bắt đầu làm bài');
+      const control = button(exam.attempt_id ? 'Tiếp tục' : 'Bắt đầu làm bài');
       control.onclick = queued(control, async () => {
         if (attempt && attempt.id !== exam.attempt_id) throw new Error('Hãy nộp đề đang làm trước khi mở đề khác.');
-        if (exam.bank_preview) {
-          const data = await api('exams/preview', { id: exam.id });
-          if (current !== generation || view !== 'exams') return;
-          const work = el('exam-work');
-          const back = button('Về danh sách đề');
-          back.onclick = () => {
-            work.hidden = true;
-            list.hidden = false;
-            control.focus();
-          };
-          const questions = data.questions.map(question => {
-            const item = node('li');
-            item.append(node('div', question.prompt, 'bank-question'));
-            if (question.choices.length) {
-              item.append(node('div', question.choices.map((choice, index) =>
-                'ABCD'[index] + '. ' + choice).join('\n'), 'bank-question'));
-            }
-            return item;
-          });
-          const ordered = node('ol');
-          ordered.append(...questions);
-          work.replaceChildren(back, node('h3', data.title), ordered);
-          list.hidden = true;
-          work.hidden = false;
-          back.focus();
-          return;
-        }
         if (attempt?.id === exam.attempt_id) {
           el('exam-work').hidden = false;
           list.hidden = true;
@@ -603,15 +576,11 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         const data = await api('exams/start', { id: exam.id });
         if (current === generation) renderAttempt(data);
       });
-      const controls = node('div', '', 'actions record-actions');
-      if (exam.paper) controls.append(paperLink(node, 'Bản xem trước trên giấy', exam.id, 'exam'));
-      controls.append(control);
-      row.append(details, controls);
+      row.append(details, control);
       return row;
     });
-    const online = exams.some(exam => !exam.bank_preview);
-    list.replaceChildren(...(online ? [node('p', 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.')] :
-      exams.length ? [] : [node('p', 'Chưa có đề được công bố.')]), ...rows);
+    list.replaceChildren(node('p', exams.length ? 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.' :
+      'Chưa có đề được công bố.'), ...rows);
     if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry =>
       node('p', entry.title + ' · ' + examResult(entry) + ' · ' + date(entry.submitted_at))));
     if (!attempt) {
