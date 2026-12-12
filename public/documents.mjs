@@ -1,0 +1,199 @@
+const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+
+export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, refreshBank }) {
+  const base = 'teacher/documents';
+  const form = el('document-question');
+  const examForm = el('document-exam');
+  let draft = null;
+  let selected = 0;
+  let busy = false;
+  let dirty = false;
+  let metadataDirty = false;
+  let generation = 0;
+
+  function updateControls() {
+    if (!draft) return;
+    const locked = busy || Boolean(draft.exam_id);
+    el('document-question-fields').disabled = locked;
+    el('reload-document').disabled = busy || (!dirty && !metadataDirty);
+    examForm.elements.title.disabled = locked;
+    examForm.elements.minutes.disabled = locked;
+    el('approve-document-exam').disabled = locked || dirty || draft.questions.some(q => !q.approved);
+    el('publish-document-exam').disabled = locked || dirty || metadataDirty || !draft.approved;
+    const type = form.elements.type.value;
+    el('document-choices').hidden = type !== 'choice';
+    form.elements.prompt.maxLength = type === 'essay' ? 3500 : 1000;
+    form.elements.explanation.maxLength = type === 'essay' ? 6000 : 1500;
+    form.elements.answer.maxLength = type === 'essay' ? 3000 : 200;
+    for (const item of el('document-questions').querySelectorAll('button')) item.disabled = busy || dirty;
+  }
+
+  function renderQuestion() {
+    const question = draft.questions[selected];
+    const label = question.label || 'Câu ' + (selected + 1);
+    el('document-question-heading').textContent = label + (question.approved ? ' · Đã duyệt' : ' · Chờ duyệt');
+    el('document-page').textContent = question.page ? 'Trang ' + question.page + ' trong tài liệu gốc' : '';
+    for (const key of ['topic', 'type', 'level', 'prompt', 'correct', 'answer', 'explanation', 'note']) {
+      form.elements[key].value = question[key];
+    }
+    for (let index = 0; index < 4; index++) form.elements['choice' + index].value = question.choices[index] || '';
+    updateControls();
+  }
+
+  function render() {
+    el('document-review').hidden = !draft;
+    if (!draft) return;
+    const count = draft.questions.filter(question => question.approved).length;
+    el('document-heading').textContent = draft.title;
+    el('document-progress').textContent = count + '/' + draft.questions.length + ' câu đã duyệt' +
+      (draft.exam_id ? ' · Đã công bố vào ngân hàng' : draft.approved ? ' · Đã duyệt cả đề' : '');
+    el('document-source').href = '/api/' + base + '/' + draft.id + '/source';
+    el('document-questions').replaceChildren(...draft.questions.map((question, index) => {
+      const item = node('li');
+      const control = button((question.label || 'Câu ' + (index + 1)) + (question.approved ? ' · Đã duyệt' : ' · Chờ duyệt'), () => {
+        selected = index;
+        render();
+        el('document-question-heading').scrollIntoView({ block: 'nearest' });
+      });
+      control.setAttribute('aria-pressed', String(selected === index));
+      item.append(control);
+      return item;
+    }));
+    renderQuestion();
+  }
+
+  async function load() {
+    const current = generation;
+    const rows = await api(base);
+    if (current !== generation) return;
+    el('document-records').replaceChildren(...rows.map(item => {
+      const action = button('Mở');
+      action.onclick = queued(action, () => open(item.id));
+      return record(item.title, item.filename + ' · ' + item.total + ' câu · ' +
+        (item.exam_id ? 'Trong ngân hàng' : item.approved ? 'Đã duyệt cả đề' : 'Chờ duyệt'), action);
+    }));
+    if (!rows.length) el('document-records').append(node('li', 'Chưa có tài liệu đã soạn.'));
+  }
+
+  function setDraft(value) {
+    draft = value;
+    selected = 0;
+    dirty = false;
+    metadataDirty = false;
+    examForm.elements.title.value = value.title;
+    examForm.elements.minutes.value = value.minutes;
+    render();
+    el('document-review').scrollIntoView({ block: 'start' });
+  }
+
+  async function open(id, discard = false) {
+    if (busy) return;
+    if (!discard && (dirty || metadataDirty)) throw new Error('Hãy lưu thay đổi hoặc tải lại bản đã lưu trước khi mở tài liệu khác.');
+    const current = generation;
+    const result = await api(base + '/' + id);
+    if (current === generation) setDraft(result);
+  }
+
+  async function mutate(action, data) {
+    if (!draft || busy) return;
+    const current = generation;
+    busy = true;
+    updateControls();
+    try {
+      const result = await api(base + '/' + draft.id + '/' + action, { ...data, revision: draft.revision });
+      if (current !== generation) return;
+      draft = result;
+      if (action === 'question') {
+        dirty = false;
+        if (data.approved) {
+          const next = draft.questions.findIndex((question, index) => index > selected && !question.approved);
+          if (next !== -1) selected = next;
+        }
+      } else {
+        metadataDirty = false;
+        examForm.elements.title.value = draft.title;
+        examForm.elements.minutes.value = draft.minutes;
+      }
+      render();
+      status(action === 'publish' ? 'Đã công bố đề và lưu các câu vào ngân hàng.' :
+        action === 'approve' ? 'Đã duyệt cả đề. Có thể công bố vào ngân hàng.' :
+          data.approved ? 'Đã duyệt câu.' : 'Đã lưu câu. Câu này cần duyệt trước khi công bố.');
+      await Promise.all([load(), ...(action === 'publish' ? [refreshBank()] : [])]);
+    } finally {
+      if (current === generation) {
+        busy = false;
+        updateControls();
+      }
+    }
+  }
+
+  function questionData(approved) {
+    const current = draft.questions[selected];
+    const data = Object.fromEntries(new FormData(form));
+    return { ...data, id: current.id, label: current.label, page: current.page, approved,
+      level: Number(data.level), correct: Number(data.correct),
+      choices: [data.choice0, data.choice1, data.choice2, data.choice3] };
+  }
+
+  onSubmit('document-upload', async ({ file, kind, count }, uploadForm) => {
+    if (busy) return;
+    if (dirty || metadataDirty) throw new Error('Hãy lưu câu đang sửa hoặc hoàn tất duyệt đề trước khi tải tệp khác.');
+    const mime = formats[file.name.split('.').pop().toLowerCase()];
+    if (!mime || !file.size || file.size > 8 * 1024 * 1024) throw new Error('Hãy chọn PDF, JPG hoặc PNG có dung lượng tối đa 8 MB.');
+    const current = generation;
+    busy = true;
+    updateControls();
+    status('Gemini đang đọc tài liệu và soạn lời giải. Quá trình này có thể mất khoảng một phút.');
+    try {
+      const params = new URLSearchParams({ filename: file.name, kind, count });
+      const result = await api(base + '/generate?' + params, file.slice(0, file.size, mime));
+      if (current !== generation) return;
+      uploadForm.reset();
+      setDraft(result);
+      status('Đã soạn ' + result.questions.length + ' câu. Hãy đối chiếu đề gốc và duyệt đáp án.');
+      await load();
+    } finally {
+      if (current === generation) {
+        busy = false;
+        updateControls();
+      }
+    }
+  });
+
+  form.addEventListener('input', () => {
+    dirty = true;
+    updateControls();
+  });
+  examForm.addEventListener('input', () => {
+    metadataDirty = true;
+    updateControls();
+  });
+  onSubmit('document-question', () => mutate('question', questionData(true)), updateControls);
+  el('save-document-question').onclick = queued(el('save-document-question'), () => mutate('question', questionData(false)), updateControls);
+  onSubmit('document-exam', ({ title, minutes }) => mutate('approve', { title, minutes: Number(minutes) }), updateControls);
+  el('publish-document-exam').onclick = queued(el('publish-document-exam'), () => mutate('publish', {}), updateControls);
+  el('reload-document').onclick = queued(el('reload-document'), () => open(draft.id, true), updateControls);
+  document.addEventListener('open-document-draft', queued(button(''), async event => {
+    await open(event.detail);
+    document.querySelector('[data-panel="documents-panel"]').click();
+    el('document-review').scrollIntoView({ block: 'start' });
+  }));
+
+  return {
+    load,
+    reset() {
+      generation++;
+      draft = null;
+      busy = false;
+      dirty = false;
+      metadataDirty = false;
+      el('document-upload').reset();
+      examForm.reset();
+      form.reset();
+      el('document-records').replaceChildren();
+      el('document-questions').replaceChildren();
+      el('document-source').removeAttribute('href');
+      render();
+    }
+  };
+}

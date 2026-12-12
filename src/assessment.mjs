@@ -60,35 +60,37 @@ export function assessmentRoutes({ json, fail, field, now }) {
         return json(results.map(decode));
       }
       const id = data.id || crypto.randomUUID();
-      const short = data.type === 'short';
+      const essay = data.type === 'essay';
+      const openAnswer = essay || data.type === 'short';
       if (!identifier(id) || ![1, 2, 3].includes(data.level) || typeof data.practice !== 'boolean' ||
-          (!short && (!Array.isArray(data.choices) || data.choices.length !== 4 ||
+          (essay && data.practice) || (!openAnswer && (!Array.isArray(data.choices) || data.choices.length !== 4 ||
           data.choices.some(choice => typeof choice !== 'string' || !choice.trim() || choice.length > 300) ||
           new Set(data.choices.map(choice => choice.trim())).size !== 4 ||
           !Number.isInteger(data.correct) || data.correct < 0 || data.correct > 3)) ||
           typeof data.active !== 'boolean') fail(400, 'Cần bốn phương án khác nhau và một đáp án đúng.');
-      const shortAnswer = field(data, 'short_answer', short || data.practice ? 1 : 0, 200);
-      if (data.practice && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
-        WHERE json_each.value = ? LIMIT 1`).bind(id).first()) {
-        fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng cho luyện tập.');
+      const shortAnswer = field(data, 'short_answer', !essay && (openAnswer || data.practice) ? 1 : 0, 200);
+      if ((data.practice || essay) && await db.prepare(`SELECT 1 FROM exams, json_each(exams.question_ids)
+        WHERE json_each.value = ? AND (? = 1 OR exams.bank_only = 0) LIMIT 1`).bind(id, Number(data.practice)).first()) {
+        fail(409, 'Câu hỏi đang nằm trong một đề kiểm tra. Hãy tạo bản riêng trước khi đổi loại câu.');
       }
-      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const result = await db.prepare(`INSERT INTO questions (id, topic, prompt, choices, correct, explanation, active, level, short_answer, hint, practice, teacher_id, essay)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET topic = excluded.topic, prompt = excluded.prompt,
         choices = excluded.choices, correct = excluded.correct, explanation = excluded.explanation,
         active = excluded.active, level = excluded.level, short_answer = excluded.short_answer,
-        hint = excluded.hint, practice = excluded.practice
+        hint = excluded.hint, practice = excluded.practice, essay = excluded.essay
         WHERE ? IS NULL OR questions.teacher_id = ?`)
-        .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, 1000),
-          JSON.stringify(short ? [] : data.choices.map(choice => choice.trim())), short ? 0 : data.correct,
-          field(data, 'explanation', 1, 1500), Number(data.active), data.level, shortAnswer || null,
-          field(data, 'hint', 0, 500), Number(data.practice), teacher, teacher, teacher).run();
+        .bind(id, field(data, 'topic', 1, 100), field(data, 'prompt', 1, essay ? 3500 : 1000),
+          JSON.stringify(openAnswer ? [] : data.choices.map(choice => choice.trim())), openAnswer ? 0 : data.correct,
+          field(data, 'explanation', 1, essay ? 9002 : 1500), Number(data.active), data.level, shortAnswer || null,
+          field(data, 'hint', 0, 500), Number(data.practice), teacher, Number(essay), teacher, teacher).run();
       if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa câu hỏi do mình soạn.');
       return json({ id });
     }
     if (path === '/api/admin/exams') {
       if (method === 'GET') {
-        const { results } = await db.prepare('SELECT id, title, minutes, question_ids, published, teacher_id FROM exams WHERE (? IS NULL OR teacher_id = ? OR teacher_id IS NULL) ORDER BY rowid').bind(teacher, teacher).all();
+        const { results } = await db.prepare(`SELECT id, title, minutes, question_ids, published, teacher_id, bank_only,
+          (SELECT id FROM document_drafts WHERE exam_id = exams.id) AS document_id FROM exams WHERE (? IS NULL OR teacher_id = ? OR teacher_id IS NULL) ORDER BY rowid`).bind(teacher, teacher).all();
         return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));
       }
       const id = data.id || crypto.randomUUID();
@@ -97,15 +99,15 @@ export function assessmentRoutes({ json, fail, field, now }) {
           typeof published !== 'boolean' || !Array.isArray(ids) || (published && ids.length < 1) || ids.length > 50 ||
           new Set(ids).size !== ids.length || !ids.every(identifier)) fail(400, 'Kiểm tra thời lượng và danh sách câu hỏi.');
       const questions = ids.length ? await questionsFor(db, ids) : [];
-      if (questions.length !== ids.length || questions.some(question => question.practice ||
+      if (questions.length !== ids.length || questions.some(question => question.practice || question.essay ||
         (teacher && question.teacher_id && question.teacher_id !== teacher))) {
-        fail(400, 'Chọn các câu hỏi đang hoạt động và dành riêng cho kiểm tra.');
+        fail(400, 'Chọn câu trắc nghiệm hoặc trả lời ngắn đang hoạt động và dành riêng cho kiểm tra.');
       }
       const result = await db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, published_questions)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, minutes = excluded.minutes,
         question_ids = excluded.question_ids, published = excluded.published, published_questions = excluded.published_questions
-        WHERE ? IS NULL OR exams.teacher_id = ?`)
+        WHERE exams.bank_only = 0 AND (? IS NULL OR exams.teacher_id = ?)`)
         .bind(id, field(data, 'title', 1, 150), minutes, JSON.stringify(ids), Number(published), teacher, published ? JSON.stringify(questions) : null, teacher, teacher).run();
       if (!result.meta.changes) fail(403, 'Bạn chỉ có thể sửa đề do mình soạn.');
       return json({ id });
@@ -170,7 +172,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
     }
     if (path === '/api/exams' && method === 'GET') {
       const { results } = await db.prepare(`SELECT id, title, minutes, json_array_length(question_ids) AS total,
-        NULL AS attempt_id FROM exams WHERE published = 1
+        NULL AS attempt_id FROM exams WHERE published = 1 AND bank_only = 0
         UNION ALL SELECT exam_id, title, NULL, json_array_length(questions), id
         FROM attempts WHERE student_id = ? AND submitted_at IS NULL`).bind(studentId).all();
       const history = await db.prepare(`SELECT id, title, score, json_array_length(questions) AS total, submitted_at
@@ -183,11 +185,11 @@ export function assessmentRoutes({ json, fail, field, now }) {
       let attempt = await db.prepare('SELECT * FROM attempts WHERE student_id = ? AND exam_id = ? AND submitted_at IS NULL')
         .bind(studentId, id).first();
       if (!attempt) {
-        const exam = await db.prepare('SELECT * FROM exams WHERE id = ? AND published = 1').bind(id).first();
+        const exam = await db.prepare('SELECT * FROM exams WHERE id = ? AND published = 1 AND bank_only = 0').bind(id).first();
         if (!exam) fail(404, 'Đề kiểm tra chưa được công bố.');
         const ids = JSON.parse(exam.question_ids);
         const questions = exam.published_questions ? JSON.parse(exam.published_questions) : await questionsFor(db, ids);
-        if (questions.length !== ids.length || questions.some(question => question.practice)) {
+        if (questions.length !== ids.length || questions.some(question => question.practice || question.essay)) {
           fail(409, 'Đề kiểm tra đang được cập nhật.');
         }
         await db.prepare(`INSERT INTO attempts (id, student_id, exam_id, title, questions, deadline)

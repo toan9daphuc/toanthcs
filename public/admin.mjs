@@ -89,7 +89,7 @@ export function setupAdmin({ el, api, node, button, queued, onSubmit, status, re
           });
           action.append(hide);
         }
-        return record(item.title, [item.topic, item.published ? 'Đã công bố' : 'Chưa công bố']
+        return record(item.title, [item.topic, item.bank_only ? 'Trong ngân hàng giáo viên' : item.published ? 'Đã công bố' : 'Chưa công bố']
           .filter(Boolean).join(' · '), action);
       }));
       if (!rows.length) el('oversight-' + group).append(node('li', 'Không tìm thấy nội dung.'));

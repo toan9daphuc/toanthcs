@@ -1,3 +1,4 @@
+import { setupDocuments } from './documents.mjs';
 import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
 
@@ -9,7 +10,8 @@ let session = null;
 
 async function api(path, data) {
   const response = await fetch('/api/' + path, data === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+    method: 'POST', headers: { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
+    body: data instanceof Blob ? data : JSON.stringify(data)
   });
   if (!response.ok) {
     const result = await response.json().catch(() => null);
@@ -23,7 +25,7 @@ function status(message = '', error = false) {
   target.dataset.error = String(error);
   target.hidden = !message;
 }
-function queued(button, operation) {
+function queued(button, operation, after) {
   return async (event) => {
     event?.preventDefault();
     if (button.disabled) return;
@@ -33,13 +35,16 @@ function queued(button, operation) {
     catch (error) {
       if (error.status === 401 && session) show(null);
       status(error.message, true);
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+      after?.();
+    }
   };
 }
-function onSubmit(id, operation) {
+function onSubmit(id, operation, after) {
   const form = el(id);
   form.addEventListener('submit', queued(form.querySelector('button[type=submit], button:not([type])'), () =>
-    operation(Object.fromEntries(new FormData(form)), form)));
+    operation(Object.fromEntries(new FormData(form)), form), after));
 }
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -61,6 +66,7 @@ function show(value) {
   if (!session) {
     classroom?.reset();
     admin?.reset();
+    documents?.reset();
     el('login-form').reset();
     selected = null;
     lessons = [];
@@ -86,7 +92,7 @@ async function openWorkspace(value) {
     await admin.load();
   } else if (role === 'teacher') {
     el('teacher-name').textContent = 'Xin chào, ' + value.name;
-    await Promise.all([loadManagedLessons(), classroom.load()]);
+    await Promise.all([loadManagedLessons(), classroom.load(), documents.load()]);
     restoreLessonDraft();
   } else {
     el('greeting').textContent = 'Chào ' + value.name;
@@ -223,6 +229,7 @@ function restoreLessonDraft() {
 const tools = { el, api, node, button, onSubmit, queued, status, record };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
+const documents = role === 'teacher' ? setupDocuments({ ...tools, refreshBank: () => classroom.load() }) : null;
 const panelButtons = [...document.querySelectorAll('[data-panel]')];
 function showPanel(id) {
   for (const item of panelButtons) item.setAttribute('aria-pressed', String(item.dataset.panel === id));

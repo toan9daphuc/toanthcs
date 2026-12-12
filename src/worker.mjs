@@ -1,3 +1,4 @@
+import { documentRoutes } from './documents.mjs';
 import { assessmentRoutes } from './assessment.mjs';
 
 const encoder = new TextEncoder();
@@ -14,6 +15,7 @@ class ApiError extends Error {
 }
 function fail(status, message) { throw new ApiError(status, message); }
 const assessment = assessmentRoutes({ json, fail, field, now });
+const documents = documentRoutes({ json, fail, field, limit });
 function hex(bytes) { return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''); }
 async function digest(value) { return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))); }
 async function equal(left, right) {
@@ -289,7 +291,8 @@ async function askTutor(db, env, studentId, data) {
 async function api(request, env, path) {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') fail(405, 'Phương thức không được hỗ trợ.');
-  const data = method === 'POST' ? await body(request) : {};
+  const binaryUpload = path === '/api/teacher/documents/generate';
+  const data = method === 'POST' && !binaryUpload ? await body(request) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');
@@ -319,6 +322,9 @@ async function api(request, env, path) {
   }
   if (path.startsWith('/api/teacher/')) {
     if (session.role !== 'teacher') fail(403, 'Chức năng dành cho giáo viên.');
+    if (path === '/api/teacher/documents' || path.startsWith('/api/teacher/documents/')) {
+      return documents(request, env, db, path, method, data, session.teacher_id);
+    }
     const route = path.replace('/api/teacher/', '/api/admin/');
     return await assessment.manage(db, route, method, data, session.teacher_id) ??
       content(db, route, method, data, session.teacher_id);

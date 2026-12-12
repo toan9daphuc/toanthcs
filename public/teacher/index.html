@@ -32,6 +32,7 @@
 <p id="teacher-name"></p>
 <div class="actions workspace-nav" aria-label="Khu vực soạn thảo">
 <button type="button" class="quiet" data-panel="lessons-panel">Bài giảng</button>
+<button type="button" class="quiet" data-panel="documents-panel">Soạn từ tài liệu</button>
 <button type="button" class="quiet" data-panel="bank-panel">Ngân hàng câu hỏi</button>
 <button type="button" class="quiet" data-panel="exams-panel">Đề kiểm tra</button>
 <button type="button" class="quiet" data-panel="results-panel">Kết quả</button>
@@ -61,13 +62,67 @@
 <div><label>Tìm bài giảng<input id="manage-lesson-search" type="search"></label>
 <ul id="manage-lessons" class="record-list"></ul></div>
 </div></section>
+<section id="documents-panel" class="panel workspace-panel" data-workspace-panel hidden>
+<h2>Soạn từ tài liệu</h2>
+<div class="admin-grid">
+<form id="document-upload">
+<label>Loại tài liệu<select name="kind"><option value="exam">Đề thi</option><option value="outline">Đề cương</option></select></label>
+<label>Chọn tệp<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
+<label>Số câu tối đa<input name="count" type="number" min="1" max="30" value="20" required></label>
+<p class="muted">PDF, JPG hoặc PNG, tối đa 8 MB. Tệp được gửi tới Gemini để soạn và giải. Chọn đề không có thông tin cá nhân của học sinh.</p>
+<button type="submit" class="primary">Tải tệp và soạn bằng AI</button>
+</form>
+<section><h3>Tài liệu đã soạn</h3><ul id="document-records" class="record-list"></ul></section>
+</div>
+<section id="document-review" class="document-review" hidden>
+<div class="section-head"><div><h3 id="document-heading">Duyệt đề</h3><p id="document-progress" aria-live="polite"></p></div>
+<div class="actions"><a id="document-source">Tải tài liệu gốc</a><button id="reload-document" class="quiet" type="button">Tải lại bản đã lưu</button></div></div>
+<div class="document-editor">
+<aside><h4>Các câu trong đề</h4><ol id="document-questions" class="review-list"></ol></aside>
+<form id="document-question">
+<fieldset id="document-question-fields">
+<legend id="document-question-heading">Câu hỏi</legend>
+<p id="document-page" class="muted"></p>
+<div class="fields">
+<label>Chủ đề<input name="topic" maxlength="100" required></label>
+<label>Mức độ<select name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
+<label>Loại câu<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option><option value="essay">Tự luận</option></select></label>
+</div>
+<label>Nội dung câu hỏi<textarea name="prompt" rows="4" maxlength="3500" required></textarea></label>
+<div id="document-choices" class="fields">
+<label>Phương án A<input name="choice0" maxlength="300"></label>
+<label>Phương án B<input name="choice1" maxlength="300"></label>
+<label>Phương án C<input name="choice2" maxlength="300"></label>
+<label>Phương án D<input name="choice3" maxlength="300"></label>
+<label>Phương án đúng<select name="correct"><option value="-1">Chưa xác định</option><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
+</div>
+<label id="document-answer">Đáp án đề xuất<textarea name="answer" rows="2" maxlength="3000"></textarea></label>
+<label>Lời giải<textarea name="explanation" rows="5" maxlength="6000"></textarea></label>
+<label>Ghi chú cần đối chiếu<textarea name="note" rows="2" maxlength="600"></textarea></label>
+<div class="actions"><button id="save-document-question" class="quiet" type="button">Lưu câu đang sửa</button>
+<button id="approve-document-question" type="submit" class="primary">Duyệt câu</button></div>
+</fieldset>
+</form></div>
+<form id="document-exam">
+<div class="fields">
+<label>Tên đề<input name="title" maxlength="150" required></label>
+<label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="180" required></label>
+</div>
+<div class="actions">
+<button type="submit" id="approve-document-exam" class="primary">Duyệt cả đề</button>
+<button type="button" id="publish-document-exam" class="primary">Công bố vào ngân hàng đề</button>
+</div>
+<p class="muted">Đề được lưu vào ngân hàng của giáo viên. Các câu trắc nghiệm và trả lời ngắn có thể dùng lại để tạo đề thi trực tuyến.</p>
+</form>
+</section>
+</section>
 <section id="bank-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Ngân hàng câu hỏi</h2>
 <div class="admin-grid"><div>
 <form id="question-form">
 <input name="id" type="hidden">
 <label>Chuyên đề<input name="topic" maxlength="100" required></label>
 <label>Câu hỏi<textarea name="prompt" maxlength="1000" required></textarea></label>
-<label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
+<label>Loại câu hỏi<select name="type"><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option><option value="essay">Tự luận</option></select></label>
 <div id="question-options" class="control-group">
 <label>Phương án A<input name="choice0" maxlength="300"></label>
 <label>Phương án B<input name="choice1" maxlength="300"></label>
@@ -75,7 +130,7 @@
 <label>Phương án D<input name="choice3" maxlength="300"></label>
 <label>Phương án đúng<select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
 </div>
-<label>Đáp án ngắn (khi có trả lời ngắn hoặc dùng để luyện tập)<input name="short_answer" maxlength="200"></label>
+<label id="bank-answer">Đáp án ngắn (khi có trả lời ngắn hoặc dùng để luyện tập)<input name="short_answer" maxlength="200"></label>
 <label>Mức độ<select name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
 <label>Gợi ý<input name="hint" maxlength="500"></label>
 <label>Lời giải<textarea name="explanation" maxlength="1500" required></textarea></label>
@@ -85,7 +140,7 @@
 </form></div><div>
 <label>Tìm trong ngân hàng<input id="question-search" type="search"></label>
 <div class="fields">
-<label>Loại câu<select id="filter-type"><option value="">Tất cả</option><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option></select></label>
+<label>Loại câu<select id="filter-type"><option value="">Tất cả</option><option value="choice">Trắc nghiệm</option><option value="short">Trả lời ngắn</option><option value="essay">Tự luận</option></select></label>
 <label>Mức độ<select id="filter-level"><option value="">Tất cả</option><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
 <label>Mục đích<select id="filter-purpose"><option value="">Tất cả</option><option value="1">Luyện tập</option><option value="0">Kiểm tra</option></select></label>
 </div><ul id="question-records" class="record-list"></ul></div></div></section>

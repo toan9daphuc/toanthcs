@@ -6,10 +6,16 @@
 
 Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu tài khoản, bài học, tiến độ, câu hỏi, đề và lượt làm. Migration khởi tạo danh mục 51 mục và 6 đề mẫu. Điểm được tính trên máy chủ theo thang 10. Đề có cả hai dạng câu chia 4 điểm trắc nghiệm và 6 điểm trả lời ngắn. Khi hết giờ, máy chủ chấm bản nháp đã lưu.
 
+## Soạn đề từ tài liệu
+
+Trong trang giáo viên, mở **Soạn từ tài liệu**, chọn đề thi hoặc đề cương rồi tải tệp PDF, JPG hoặc PNG (tối đa 8 MB, 30 câu). Gemini đọc tệp và soạn đáp án, lời giải. Giáo viên có thể tải lại tài liệu gốc để đối chiếu, chỉnh sửa rồi duyệt từng câu. Sau khi duyệt cả đề, nút **Công bố vào ngân hàng đề** lưu đề và câu hỏi vào ngân hàng của giáo viên.
+
+Đề trong ngân hàng có thể gồm câu tự luận và vẫn giữ tài liệu gốc. Chức năng tạo đề làm trực tuyến lấy lại các câu trắc nghiệm và trả lời ngắn chấm được tự động. Sau khi xem trước, giáo viên có thể công bố đề trực tuyến như bình thường.
+
 ## Chạy trên máy
 
 1. Chạy `pnpm install` bằng Node.js và pnpm.
-2. Tạo tệp `.dev.vars` và đặt `ADMIN_PASSWORD` thành một mật khẩu riêng cho môi trường thử. Có thể thêm `OPENAI_API_KEY` và `OPENAI_MODEL` để thử trợ giảng AI. Tệp này được loại khỏi Git.
+2. Tạo tệp `.dev.vars` và đặt `ADMIN_PASSWORD` thành một mật khẩu riêng cho môi trường thử. Có thể thêm `OPENAI_API_KEY` và `OPENAI_MODEL` để thử trợ giảng AI. Đặt thêm `GEMINI_API_KEY` để thử Soạn từ tài liệu. Tệp này được loại khỏi Git.
 3. Chạy `pnpm db:local`, rồi `pnpm dev`. Mở đường dẫn Wrangler in ra và vào `/admin/` để tạo tài khoản giáo viên và học sinh mẫu.
 
 ## Cloudflare
@@ -20,4 +26,4 @@ Worker `toan7-da-phuc` và cơ sở dữ liệu D1 cùng tên được khai báo
 2. Khi có migration mới, chạy `pnpm exec wrangler d1 migrations apply DB --remote`.
 3. Chạy `pnpm deploy`. Kiểm tra HTTPS, quyền truy cập quản trị và luồng học sinh trên tên miền chính.
 
-Để đổi mật khẩu quản trị, dùng `pnpm exec wrangler secret put ADMIN_PASSWORD`. Để bật Giáo viên AI, đặt `OPENAI_API_KEY` bằng Wrangler Secrets. Mục hỏi AI xuất hiện với học sinh khi khóa đã được cấu hình.
+Để đổi mật khẩu quản trị, dùng `pnpm exec wrangler secret put ADMIN_PASSWORD`. Để bật Giáo viên AI, đặt `OPENAI_API_KEY` bằng Wrangler Secrets. Mục hỏi AI xuất hiện với học sinh khi khóa đã được cấu hình. Đặt bí mật `GEMINI_API_KEY` cho Soạn từ tài liệu. Mặc định sử dụng `gemini-3.8-flash`; có thể chọn mô hình khác tương thích PDF và JSON qua `GEMINI_MODEL`.

@@ -49,11 +49,26 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       for (const key of ['id', 'topic', 'prompt', 'explanation', 'hint', 'short_answer', 'correct', 'level']) {
         if (question) form.elements[key].value = question[key] ?? '';
       }
-      form.elements.type.value = question && !question.choices.length ? 'short' : 'choice';
+      form.elements.type.value = question ? questionType(question) : 'choice';
       for (let i = 0; i < 4; i++) form.elements['choice' + i].value = question?.choices[i] ?? '';
       form.elements.active.checked = question ? Boolean(question.active) : true;
       form.elements.practice.checked = Boolean(question?.practice);
-      el('question-options').hidden = form.elements.type.value === 'short';
+      updateQuestionType();
+    }
+
+    function questionType(question) {
+      return question.essay ? 'essay' : question.choices.length ? 'choice' : 'short';
+    }
+
+    function updateQuestionType() {
+      const type = form.elements.type.value;
+      const essay = type === 'essay';
+      el('question-options').hidden = type !== 'choice';
+      el('bank-answer').hidden = essay;
+      form.elements.prompt.maxLength = essay ? 3500 : 1000;
+      form.elements.explanation.maxLength = essay ? 9002 : 1500;
+      if (essay) form.elements.practice.checked = false;
+      form.elements.practice.disabled = essay;
     }
 
     function editExam(exam) {
@@ -64,7 +79,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       const selected = exam?.question_ids || [];
       const ordered = [...selected.map(id => questions.find(q => q.id === id)).filter(Boolean),
         ...questions.filter(q => !selected.includes(q.id))];
-      picker.replaceChildren(...ordered.filter(q => (!q.practice && q.active) || selected.includes(q.id))
+      picker.replaceChildren(...ordered.filter(q => (!q.practice && !q.essay && q.active) || selected.includes(q.id))
         .map(q => {
           const label = node('label', '', 'check');
           const item = node('div', '', 'exam-picker-row');
@@ -103,7 +118,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       const level = el('filter-level').value;
       const purpose = el('filter-purpose').value;
       const rows = questions.filter(q => searchText(q.topic + ' ' + q.prompt).includes(query) &&
-        (!type || type === (q.choices.length ? 'choice' : 'short')) &&
+        (!type || type === questionType(q)) &&
         (!level || level === String(q.level)) && (!purpose || purpose === String(q.practice)));
       el('question-records').replaceChildren(...rows.map(q => {
         const controls = node('div', '', 'actions');
@@ -111,7 +126,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
         if (q.teacher_id) controls.append(button('Sửa', () => open(q)));
         controls.append(button('Nhân bản', () => open({ ...q, id: '' })));
         return row(q.prompt, q.topic + (q.practice ? ' · Luyện tập' : ' · Kiểm tra') +
-          (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls);
+          (q.essay ? ' · Tự luận' : '') + (q.active ? '' : ' · Đã ẩn') + (q.teacher_id ? '' : ' · Mẫu'), controls);
       }));
       if (!rows.length) el('question-records').append(node('li', 'Không tìm thấy câu hỏi.'));
     }
@@ -138,6 +153,15 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       el('exam-records').replaceChildren(...exams.map(exam => {
         const controls = node('div', '', 'actions');
         const open = (value) => { editExam(value); examForm.elements.title.focus(); };
+        if (exam.bank_only) {
+          const review = button('Xem đề và đáp án', () =>
+            document.dispatchEvent(new CustomEvent('open-document-draft', { detail: exam.document_id })));
+          const ids = exam.question_ids.filter(id => questions.some(q => q.id === id && q.active && !q.practice && !q.essay));
+          controls.append(review);
+          if (ids.length) controls.append(button('Tạo đề làm trực tuyến', () =>
+            open({ ...exam, id: '', question_ids: ids, published: false })));
+          return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · Trong ngân hàng', controls);
+        }
         if (exam.teacher_id) controls.append(button('Sửa', () => open(exam)));
         controls.append(button('Nhân bản', () => open({ ...exam, id: '', published: false })));
         return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
@@ -147,7 +171,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       const selection = select.value;
       const placeholder = node('option', 'Chọn đề');
       placeholder.value = '';
-      select.replaceChildren(placeholder, ...exams.filter(exam => exam.teacher_id).map(exam => {
+      select.replaceChildren(placeholder, ...exams.filter(exam => exam.teacher_id && !exam.bank_only).map(exam => {
         const option = node('option', exam.title);
         option.value = exam.id;
         return option;
@@ -198,7 +222,7 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
       preview.hidden = false;
       preview.scrollIntoView({ block: 'nearest' });
     };
-    form.elements.type.addEventListener('change', () => { el('question-options').hidden = form.elements.type.value === 'short'; });
+    form.elements.type.addEventListener('change', updateQuestionType);
     el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
     el('new-exam').onclick = () => { editExam(); examForm.elements.title.focus(); };
     onSubmit('question-form', async data => {
