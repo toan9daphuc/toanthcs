@@ -321,13 +321,13 @@ const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, r
   refreshDocuments: () => documents.load() };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
-const documents = role === 'teacher' ? setupDocuments({ ...tools, openExamBank: async (id, stillCurrent) => {
+const documents = role === 'teacher' ? setupDocuments({ ...tools, refreshExamBank: classroom.loadExamBank, openExamBank: async (id, stillCurrent) => {
   await classroom.loadExamBank();
   if (!session || !stillCurrent()) return;
   const item = el('exam-records').querySelector(`[data-exam-id="${CSS.escape(id)}"]`);
   if (!item) throw new Error('Chưa thấy đề trong ngân hàng. Hãy tải lại bản đã lưu để kiểm tra trạng thái.');
   showPanel('exams-panel');
-  item.querySelector('button')?.focus();
+  item.querySelector('a, button')?.focus();
 } }) : null;
 const panelButtons = [...document.querySelectorAll('[data-panel]')];
 function showPanel(id) {

@@ -143,9 +143,7 @@ export function assessmentRoutes({ json, fail, field, now }) {
       if (method === 'GET') {
         const { results } = await db.prepare(`SELECT exams.id, exams.title, exams.minutes, exams.question_ids, published, exams.teacher_id, bank_only,
           exams.paper_notes IS NOT NULL AS paper,
-          d.id AS document_id, EXISTS (
-            SELECT 1 FROM json_each(d.questions) WHERE json_extract(value, '$.type') IN ('choice', 'short')
-          ) AS has_online_questions FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
+          d.id AS document_id FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
           WHERE exams.deleted_at IS NULL AND bank_revision IS NULL AND (? IS NULL OR exams.teacher_id = ? OR exams.teacher_id IS NULL)
           ORDER BY exams.rowid`).bind(teacher, teacher).all();
         return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));

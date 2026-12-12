@@ -214,6 +214,20 @@ export function documentRoutes({ json, fail, field, limit }) {
     return json({ question_ids: questions.map(question => question.id) });
   }
 
+  async function removeDraft(db, teacher, id) {
+    const [, , result] = await db.batch([
+      db.prepare(`UPDATE exams SET deleted_at = unixepoch(), published = 0
+        WHERE teacher_id = ? AND bank_only = 1 AND deleted_at IS NULL
+        AND id = (SELECT exam_id FROM document_drafts WHERE id = ? AND teacher_id = ?)`)
+        .bind(teacher, id, teacher),
+      db.prepare(`DELETE FROM document_file_parts WHERE draft_id =
+        (SELECT id FROM document_drafts WHERE id = ? AND teacher_id = ?)`).bind(id, teacher),
+      db.prepare('DELETE FROM document_drafts WHERE id = ? AND teacher_id = ?').bind(id, teacher)
+    ]);
+    if (!result.meta.changes) fail(404, 'Không tìm thấy bản soạn từ tài liệu.');
+    return json({ ok: true });
+  }
+
   return async function documents(request, env, db, path, method, data, teacher) {
     if (path === '/api/teacher/documents/generate' && method === 'POST') return generate(request, env, db, teacher);
     if (path === '/api/teacher/documents' && method === 'GET') {
@@ -223,9 +237,10 @@ export function documentRoutes({ json, fail, field, limit }) {
         WHERE d.teacher_id = ? ORDER BY d.updated_at DESC, d.rowid DESC LIMIT 100`).bind(teacher).all();
       return json(results);
     }
-    const match = path.match(/^\/api\/teacher\/documents\/([a-f0-9-]{36})(?:\/(source|question|approve|publish|online))?$/);
+    const match = path.match(/^\/api\/teacher\/documents\/([a-f0-9-]{36})(?:\/(source|question|approve|publish|online|delete))?$/);
     if (!match) fail(404, 'Không tìm thấy chức năng.');
     const [, id, action] = match;
+    if (method === 'POST' && action === 'delete') return removeDraft(db, teacher, id);
     const row = await get(db, teacher, id);
     if (method === 'GET' && action === 'source') {
       const { results } = await db.prepare(`SELECT content FROM document_file_parts
@@ -241,7 +256,9 @@ export function documentRoutes({ json, fail, field, limit }) {
     if (method === 'POST' && action === 'online') return prepareOnlineExam(db, teacher, row);
     if (method !== 'POST' || !['question', 'approve', 'publish'].includes(action)) fail(404, 'Không tìm thấy chức năng.');
     if (row.exam_id && action === 'publish') return json(view(row));
-    if (row.exam_id) fail(409, 'Bản soạn đã được công bố vào ngân hàng.');
+    if (row.exam_id && (action !== 'question' || row.exam_deleted_at)) {
+      fail(409, row.exam_deleted_at ? 'Đề đã được xóa khỏi ngân hàng.' : 'Bản soạn đã được công bố vào ngân hàng.');
+    }
     if (data.revision !== row.revision) fail(409, 'Bản soạn đã thay đổi. Hãy mở lại để xem bản mới.');
     const questions = JSON.parse(row.questions);
     if (action === 'publish') return publish(db, teacher, row, questions);
@@ -249,7 +266,8 @@ export function documentRoutes({ json, fail, field, limit }) {
     if (action === 'question') {
       const index = questions.findIndex(question => question.id === data.id);
       if (index < 0 || typeof data.approved !== 'boolean') fail(400, 'Câu hỏi không hợp lệ.');
-      questions[index] = { ...readQuestion(data, data.approved), id: data.id, approved: data.approved };
+      const approved = Boolean(row.exam_id) || data.approved;
+      questions[index] = { ...readQuestion(data, approved), id: data.id, approved };
     } else {
       if (!questions.every(question => question.approved)) fail(409, 'Hãy duyệt từng câu trước khi duyệt cả đề.');
       title = field(data, 'title', 1, 150);
@@ -258,8 +276,10 @@ export function documentRoutes({ json, fail, field, limit }) {
     }
     const result = await db.prepare(`UPDATE document_drafts
       SET questions = ?, approved = ?, title = ?, minutes = ?, revision = revision + 1, updated_at = unixepoch()
-      WHERE id = ? AND teacher_id = ? AND revision = ? AND exam_id IS NULL`)
-      .bind(JSON.stringify(questions), Number(action === 'approve'), title, minutes, id, teacher, row.revision).run();
+      WHERE id = ? AND teacher_id = ? AND revision = ? AND (exam_id IS NULL OR EXISTS (
+        SELECT 1 FROM exams WHERE id = document_drafts.exam_id AND deleted_at IS NULL
+      ))`)
+      .bind(JSON.stringify(questions), Number(Boolean(row.exam_id) || action === 'approve'), title, minutes, id, teacher, row.revision).run();
     if (!result.meta.changes) fail(409, 'Bản soạn đã thay đổi. Hãy mở lại để xem bản mới.');
     return json(view(await get(db, teacher, id)));
   };

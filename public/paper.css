@@ -6,6 +6,7 @@ h2 { font-size: 1.18rem; margin-top: 1.4rem; }
 h3 { font-size: 1rem; }
 .paper-question { break-inside: avoid; }
 .paper-question p { margin-bottom: .35rem; }
+.paper-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .paper-question ol { padding-left: 2rem; margin-top: .35rem; }
 table { width: 100%; border-collapse: collapse; }
 td, th { border: 1px solid #b2b2b2; padding: .4rem; text-align: left; }

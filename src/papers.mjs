@@ -46,6 +46,23 @@ function answerKey(exam, questions) {
     '<h2>E. Lỗi thường gặp và gợi ý ôn tập</h2><p>' + math(exam.paper_notes) + '</p>';
 }
 
+function importedPaper(exam, section) {
+  const key = section === 'key';
+  const intro = key ? '<h2>Đáp án và lời giải</h2>' :
+    '<p>Họ và tên: ............................................... Lớp: ........... Số báo danh: ...........</p>';
+  return '<p>Thời lượng: ' + exam.minutes + ' phút</p>' + intro +
+    JSON.parse(exam.document_questions).map((question, index) => {
+      const heading = escape(question.label?.trim() || 'Câu ' + (index + 1));
+      const choices = question.type === 'choice' ? '<ol type="A">' +
+        question.choices.map(choice => '<li>' + math(choice) + '</li>').join('') + '</ol>' : '';
+      const answer = question.type === 'choice' ? 'ABCD'[question.correct] : question.answer;
+      const solution = key ? (answer ? '<p><strong>Đáp án</strong> ' + math(answer) + '</p>' : '') +
+        '<p class="paper-text"><strong>Lời giải</strong> ' + math(question.explanation) + '</p>' : '';
+      return '<section class="paper-question"><h3>' + heading + '</h3><p class="paper-text">' +
+        math(question.prompt) + '</p>' + choices + solution + '</section>';
+    }).join('');
+}
+
 function table(columns, rows) {
   return '<table><thead><tr>' + columns.map(column => '<th scope="col">' + column + '</th>').join('') +
     '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(cell => '<td>' + cell + '</td>').join('') +
@@ -71,11 +88,7 @@ function matrix(questions) {
         1, question.number, score(question.points)]));
 }
 
-export async function renderPaper(db, id, section, student) {
-  const exam = await db.prepare(`SELECT title, minutes, question_ids, published_questions, paper_notes
-    FROM exams WHERE id = ? AND paper_notes IS NOT NULL AND deleted_at IS NULL AND (published = 1 OR ? = 0)`)
-    .bind(id, Number(student)).first();
-  if (!exam) return;
+async function referencePaper(db, exam, section) {
   const { results } = await db.prepare(`SELECT q.id, q.topic, q.prompt, q.choices, q.correct, q.explanation, q.essay,
       CASE WHEN q.recognition = 1 THEN 0 ELSE q.level END AS level
     FROM json_each(?) ids JOIN questions q ON q.id = ids.value
@@ -85,9 +98,21 @@ export async function renderPaper(db, id, section, student) {
     ...row, essay: Boolean(row.essay), choices: JSON.parse(row.choices),
     number: index + 1, points: row.essay ? 1 : 0.25, objective: specification.get(row.id)
   }));
-  const title = escape(exam.title);
-  const content = section === 'exam' ? questionsPage(exam, questions) :
+  return section === 'exam' ? questionsPage(exam, questions) :
     section === 'key' ? answerKey(exam, questions) : matrix(questions);
+}
+
+export async function renderPaper(db, id, section, session) {
+  const exam = await db.prepare(`SELECT e.title, e.minutes, e.question_ids, e.published_questions,
+      e.paper_notes, d.questions AS document_questions
+    FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id
+    WHERE e.id = ? AND e.deleted_at IS NULL AND (
+      (e.paper_notes IS NOT NULL AND (e.published = 1 OR ? <> 'student')) OR
+      (e.bank_only = 1 AND d.teacher_id = ? AND e.teacher_id = d.teacher_id AND ? <> 'matrix')
+    )`).bind(id, session.role, session.role === 'teacher' ? session.teacher_id : null, section).first();
+  if (!exam) return;
+  const title = escape(exam.title);
+  const content = exam.document_questions ? importedPaper(exam, section) : await referencePaper(db, exam, section);
   return new Response('<!doctype html><html lang="vi"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title +
     '</title><link rel="stylesheet" href="/paper.css"></head><body><main><h1>' + title +

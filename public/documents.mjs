@@ -1,6 +1,6 @@
 const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 
-export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank }) {
+export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank, refreshExamBank }) {
   const base = 'teacher/documents';
   const form = el('document-question');
   const examForm = el('document-exam');
@@ -15,7 +15,8 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   function updateControls() {
     if (!draft) return;
     const locked = busy || Boolean(draft.exam_id);
-    el('document-question-fields').disabled = locked;
+    el('document-question-fields').disabled = busy || Boolean(draft.exam_deleted_at);
+    el('approve-document-question').hidden = Boolean(draft.exam_id);
     el('reload-document').disabled = busy;
     examForm.elements.title.disabled = locked;
     examForm.elements.minutes.disabled = locked;
@@ -26,7 +27,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     el('open-published-exam').hidden = !draft.exam_id || Boolean(draft.exam_deleted_at);
     el('document-publish-state').textContent = publishing ? 'Đang công bố đề…' :
       draft.exam_deleted_at ? 'Đề đã được xóa khỏi ngân hàng.' :
-      draft.exam_id ? 'Đề đã có trong Ngân hàng đề, kèm đáp án và lời giải.' :
+      draft.exam_id ? 'Đề đã có trong Ngân hàng đề. Câu hỏi và lời giải được cập nhật khi lưu.' :
       dirty || draft.questions.some(q => !q.approved) ? 'Hãy lưu và duyệt từng câu trước.' :
       metadataDirty || !draft.approved ? 'Bấm Duyệt cả đề để lưu thông tin và bật nút công bố.' :
       'Đề đã duyệt và sẵn sàng công bố.';
@@ -75,7 +76,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
 
   async function load() {
     const current = generation;
-    const rows = await api(base);
+    const rows = await api(base, undefined, 15000);
     if (current !== generation) return;
     const currentRow = rows.find(item => item.id === draft?.id);
     if (currentRow?.exam_deleted_at && !draft.exam_deleted_at) {
@@ -83,11 +84,16 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
       render();
     }
     el('document-records').replaceChildren(...rows.map(item => {
+      const controls = node('div', '', 'actions record-actions');
       const action = button('Mở');
       action.onclick = queued(action, () => open(item.id));
+      const remove = button('Xóa', null, 'quiet delete-action');
+      remove.setAttribute('aria-label', 'Xóa tài liệu ' + item.title);
+      remove.onclick = queued(remove, () => removeDraft(item));
+      controls.append(action, remove);
       return record(item.title, item.filename + ' · ' + item.total + ' câu · ' +
         (item.exam_deleted_at ? 'Đã xóa đề khỏi ngân hàng' : item.exam_id ? 'Trong ngân hàng' :
-          item.approved ? 'Đã duyệt cả đề' : 'Chờ duyệt'), action);
+          item.approved ? 'Đã duyệt cả đề' : 'Chờ duyệt'), controls);
     }));
     if (!rows.length) el('document-records').append(node('li', 'Chưa có tài liệu đã soạn.'));
   }
@@ -104,11 +110,53 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   }
 
   async function open(id, discard = false) {
-    if (busy) return;
+    if (busy) throw new Error('Hãy chờ thao tác hiện tại hoàn tất.');
     if (!discard && (dirty || metadataDirty)) throw new Error('Hãy lưu thay đổi hoặc tải lại bản đã lưu trước khi mở tài liệu khác.');
     const current = generation;
-    const result = await api(base + '/' + id);
-    if (current === generation) setDraft(result);
+    busy = true;
+    updateControls();
+    try {
+      const result = await api(base + '/' + id);
+      if (current === generation) setDraft(result);
+    } finally {
+      if (current === generation) {
+        busy = false;
+        updateControls();
+      }
+    }
+  }
+
+  function clearDraft() {
+    draft = null;
+    dirty = false;
+    metadataDirty = false;
+    examForm.reset();
+    form.reset();
+    el('document-questions').replaceChildren();
+    el('document-source').removeAttribute('href');
+    render();
+  }
+
+  async function removeDraft(item) {
+    if (busy) throw new Error('Hãy chờ thao tác hiện tại hoàn tất.');
+    const linked = item.exam_id && !item.exam_deleted_at;
+    if (!window.confirm('Xóa tài liệu và tệp gốc?' + (linked ? ' Đề liên kết cũng sẽ bị gỡ khỏi Ngân hàng đề.' : ''))) return;
+    const current = generation;
+    busy = true;
+    updateControls();
+    try {
+      await api(base + '/' + item.id + '/delete', {});
+      if (current !== generation) return;
+      if (draft?.id === item.id) clearDraft();
+      const refreshed = await Promise.allSettled([load(), ...(linked ? [refreshExamBank()] : [])]);
+      if (current === generation) status(refreshed.some(result => result.status === 'rejected') ?
+        'Đã xóa tài liệu. Hãy tải lại trang để cập nhật danh sách.' : 'Đã xóa tài liệu.');
+    } finally {
+      if (current === generation) {
+        busy = false;
+        updateControls();
+      }
+    }
   }
 
   async function mutate(action, data) {
@@ -150,6 +198,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
       await load();
       if (current !== generation) return;
       status(action === 'approve' ? 'Đã duyệt cả đề. Có thể công bố vào ngân hàng.' :
+          draft.exam_id ? 'Đã cập nhật câu trong đề.' :
           data.approved ? 'Đã duyệt câu.' : 'Đã lưu câu. Câu này cần duyệt trước khi công bố.');
     } catch (error) {
       if (action === 'publish' && error.name === 'TimeoutError') {
@@ -207,7 +256,9 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     updateControls();
   });
   onSubmit('document-question', () => mutate('question', questionData(true)), updateControls);
-  el('save-document-question').onclick = queued(el('save-document-question'), () => mutate('question', questionData(false)), updateControls);
+  el('save-document-question').onclick = queued(el('save-document-question'), () => {
+    if (form.reportValidity()) return mutate('question', questionData(false));
+  }, updateControls);
   onSubmit('document-exam', ({ title, minutes }) => mutate('approve', { title, minutes: Number(minutes) }), updateControls);
   el('publish-document-exam').onclick = queued(el('publish-document-exam'), () => mutate('publish', {}), updateControls);
   const openPublished = el('open-published-exam');
@@ -226,18 +277,11 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     load,
     reset() {
       generation++;
-      draft = null;
       busy = false;
       publishing = false;
-      dirty = false;
-      metadataDirty = false;
       el('document-upload').reset();
-      examForm.reset();
-      form.reset();
       el('document-records').replaceChildren();
-      el('document-questions').replaceChildren();
-      el('document-source').removeAttribute('href');
-      render();
+      clearDraft();
     }
   };
 }

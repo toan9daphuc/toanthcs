@@ -14,6 +14,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
   if (document.body.dataset.role === 'teacher') {
     const form = el('question-form');
     const examForm = el('exam-form');
+    const examEditor = el('exam-editor');
     let questions = [];
     let exams = [];
     let results = [];
@@ -176,48 +177,40 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     }
 
     function renderExams() {
-      const current = generation;
       el('exam-records').replaceChildren(...exams.map(exam => {
         const controls = node('div', '', 'actions record-actions');
-        const open = (value) => { editExam(value); examForm.elements.title.focus(); };
+        const open = value => {
+          editExam(value);
+          examEditor.showModal();
+          examForm.elements.title.focus();
+        };
         const remove = exam.teacher_id || exam.paper ? deleteButton('exams', exam.id, 'đề thi', async () => {
           if (examForm.elements.id.value === exam.id) editExam();
           await Promise.all([load(), ...(exam.bank_only ? [refreshDocuments()] : [])]);
         }) : null;
-        if (exam.paper) {
-          controls.append(paperLink(node, 'Đề', exam.id, 'exam'), paperLink(node, 'Đáp án', exam.id, 'key'),
-            paperLink(node, 'Ma trận và đặc tả', exam.id, 'matrix'), button('Sửa câu hỏi', () => {
-              for (const id of ['filter-type', 'filter-level', 'filter-purpose']) el(id).value = '';
-              el('question-search').value = exam.id + '-c';
-              renderBank();
-              document.querySelector('[data-panel="bank-panel"]').click();
-              el('question-search').focus();
-            }), remove);
-          return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu/ý · ' +
-            (exam.published ? 'Đề tham khảo' : 'Đã ẩn'), controls);
-        }
-        if (exam.bank_only) {
-          const review = button('Xem đề', () =>
-            document.dispatchEvent(new CustomEvent('open-document-draft', { detail: exam.document_id })));
-          controls.append(review);
-          const availableIds = ids => ids.filter(id => questions.some(q => q.id === id && q.active && !q.practice && !q.essay));
-          if (exam.has_online_questions || availableIds(exam.question_ids).length) {
-            const online = button('Tạo đề trực tuyến');
-            online.onclick = queued(online, async () => {
-              const { question_ids } = await api('teacher/documents/' + exam.document_id + '/online', {});
-              if (current !== generation) return;
-              await load();
-              if (current !== generation) return;
-              const ids = availableIds(question_ids);
-              if (!ids.length) throw new Error('Không có câu hỏi đang hoạt động để tạo đề trực tuyến.');
-              open({ ...exam, id: '', question_ids: ids, published: false });
-            });
-            controls.append(online);
-          }
+        if (exam.paper || exam.document_id) {
+          controls.append(paperLink(node, 'Đề', exam.id, 'exam'), paperLink(node, 'Đáp án', exam.id, 'key'));
+          if (exam.paper) controls.append(paperLink(node, 'Ma trận và đặc tả', exam.id, 'matrix'));
+          controls.append(button('Sửa câu hỏi', () => {
+            if (exam.document_id) {
+              document.dispatchEvent(new CustomEvent('open-document-draft', { detail: exam.document_id }));
+              return;
+            }
+            for (const id of ['filter-type', 'filter-level', 'filter-purpose']) el(id).value = '';
+            el('question-search').value = exam.id + '-c';
+            renderBank();
+            document.querySelector('[data-panel="bank-panel"]').click();
+            el('question-search').focus();
+          }));
           if (remove) controls.append(remove);
-          const item = row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · Trong ngân hàng', controls);
+          const item = row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu/ý · ' +
+            (exam.document_id ? 'Soạn từ tài liệu' : exam.published ? 'Đề tham khảo' : 'Đã ẩn'), controls);
           item.dataset.examId = exam.id;
           return item;
+        }
+        if (exam.bank_only) {
+          if (remove) controls.append(remove);
+          return row(exam.title, 'Bản soạn gốc không còn trong Tài liệu đã soạn', controls);
         }
         if (exam.teacher_id) controls.append(button('Sửa', () => open(exam)));
         controls.append(button('Nhân bản', () => open({ ...exam, id: '', published: false })));
@@ -225,6 +218,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · ' +
           (exam.published ? 'Đã công bố' : 'Bản nháp') + (exam.teacher_id ? '' : ' · Mẫu'), controls);
       }));
+      if (!exams.length) el('exam-records').append(node('li', 'Chưa có đề trong ngân hàng.'));
       const select = el('report-exam');
       const selection = select.value;
       const placeholder = node('option', 'Chọn đề');
@@ -281,7 +275,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     };
     form.elements.type.addEventListener('change', updateQuestionType);
     el('new-question').onclick = () => { editQuestion(); form.elements.topic.focus(); };
-    el('new-exam').onclick = () => { editExam(); examForm.elements.title.focus(); };
+    el('close-exam-editor').onclick = () => examEditor.close();
     onSubmit('question-form', async data => {
       await api('teacher/questions', { ...data, choices: [data.choice0, data.choice1, data.choice2, ...(data.choice3?.trim() ? [data.choice3] : [])],
         correct: Number(data.correct), level: Number(data.level), active: form.elements.active.checked,
@@ -293,6 +287,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     onSubmit('exam-form', async data => {
       await api('teacher/exams', { ...data, minutes: Number(data.minutes), published: examForm.elements.published.checked,
         question_ids: new FormData(examForm).getAll('question_ids') });
+      if (examEditor.open) examEditor.close();
       editExam();
       await load();
       status('Đã lưu đề kiểm tra.');
@@ -307,6 +302,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       for (const id of ['question-search', 'filter-type', 'filter-level', 'filter-purpose', 'results-search']) el(id).value = '';
       editQuestion();
       editExam();
+      if (examEditor.open) examEditor.close();
       for (const id of ['question-records', 'exam-records', 'exam-results']) el(id).replaceChildren();
     } };
   }

@@ -149,17 +149,21 @@
 <label>Mục đích<select id="filter-purpose"><option value="">Tất cả</option><option value="1">Luyện tập</option><option value="0">Kiểm tra</option></select></label>
 </div><ul id="question-records" class="record-list"></ul></div></div></section>
 <section id="exams-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Ngân hàng đề</h2>
-<div class="admin-grid">
+<ul id="exam-records" class="record-list"></ul>
+</section>
+<dialog id="exam-editor" aria-labelledby="exam-editor-title">
+<div class="section-head"><h2 id="exam-editor-title">Chỉnh sửa đề trực tuyến</h2><button id="close-exam-editor" class="quiet" type="button">Đóng</button></div>
 <form id="exam-form">
 <input name="id" type="hidden">
 <label>Tên đề<input name="title" maxlength="150" required></label>
 <label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="180" value="45" required></label>
 <p id="exam-summary" aria-live="polite"></p>
-<fieldset><legend>Câu hỏi dành riêng cho kiểm tra</legend><label>Lọc câu chưa chọn<input id="exam-search" type="search"></label><div id="exam-question-list" class="question-picker"></div></fieldset>
+<fieldset><legend>Câu trong đề</legend><label>Lọc câu chưa chọn<input id="exam-search" type="search"></label><div id="exam-question-list" class="question-picker"></div></fieldset>
 <label class="check"><input type="checkbox" name="published"> Công bố cho học sinh</label>
-<div class="actions"><button class="primary">Lưu đề</button><button id="preview-exam" class="quiet" type="button">Xem trước</button><button id="new-exam" class="quiet" type="button">Đề mới</button></div>
-</form><div><section id="exam-preview" class="preview" hidden></section><ul id="exam-records" class="record-list"></ul></div>
-</div></section>
+<div class="actions"><button class="primary">Lưu đề</button><button id="preview-exam" class="quiet" type="button">Xem trước</button></div>
+</form>
+<section id="exam-preview" class="preview" hidden></section>
+</dialog>
 <section id="results-panel" class="panel workspace-panel" data-workspace-panel hidden><h2>Kết quả kiểm tra gần đây</h2>
 <label>Tìm theo tên, lớp hoặc đề<input id="results-search" type="search"></label>
 <ul id="exam-results" class="record-list"></ul>

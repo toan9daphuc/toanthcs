@@ -342,7 +342,7 @@ async function api(request, env, path) {
   if (paper && method === 'GET') {
     const [, id, section] = paper;
     if (session.role === 'student' && section !== 'exam') fail(403, 'Tài liệu dành cho giáo viên.');
-    return await renderPaper(db, id, section, session.role === 'student') ?? fail(404, 'Không tìm thấy đề.');
+    return await renderPaper(db, id, section, session) ?? fail(404, 'Không tìm thấy đề.');
   }
   if (path.startsWith('/api/admin/')) {
     if (session.role !== 'admin') fail(403, 'Chức năng dành cho quản trị viên.');
