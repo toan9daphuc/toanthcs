@@ -96,7 +96,8 @@ export function documentRoutes({ json, fail, field, limit }) {
   }
 
   async function get(db, teacher, id) {
-    const row = await db.prepare('SELECT * FROM document_drafts WHERE id = ? AND teacher_id = ?').bind(id, teacher).first();
+    const row = await db.prepare(`SELECT d.*, e.deleted_at AS exam_deleted_at FROM document_drafts d
+      LEFT JOIN exams e ON e.id = d.exam_id WHERE d.id = ? AND d.teacher_id = ?`).bind(id, teacher).first();
     if (!row) fail(404, 'Không tìm thấy bản soạn từ tài liệu.');
     return row;
   }
@@ -202,6 +203,7 @@ export function documentRoutes({ json, fail, field, limit }) {
 
   async function prepareOnlineExam(db, teacher, row) {
     if (!row.exam_id) fail(409, 'Hãy công bố đề vào ngân hàng trước.');
+    if (row.exam_deleted_at) fail(409, 'Đề đã được xóa khỏi ngân hàng.');
     const questions = JSON.parse(row.questions);
     const online = questions.filter(question => question.type !== 'essay');
     if (online.length) await db.batch(online.map(question => db.prepare(`INSERT INTO questions
@@ -215,9 +217,10 @@ export function documentRoutes({ json, fail, field, limit }) {
   return async function documents(request, env, db, path, method, data, teacher) {
     if (path === '/api/teacher/documents/generate' && method === 'POST') return generate(request, env, db, teacher);
     if (path === '/api/teacher/documents' && method === 'GET') {
-      const { results } = await db.prepare(`SELECT id, title, filename, minutes, approved, exam_id, updated_at,
-        json_array_length(questions) AS total FROM document_drafts
-        WHERE teacher_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 100`).bind(teacher).all();
+      const { results } = await db.prepare(`SELECT d.id, d.title, d.filename, d.minutes, d.approved, d.exam_id, d.updated_at,
+        e.deleted_at AS exam_deleted_at, json_array_length(d.questions) AS total FROM document_drafts d
+        LEFT JOIN exams e ON e.id = d.exam_id
+        WHERE d.teacher_id = ? ORDER BY d.updated_at DESC, d.rowid DESC LIMIT 100`).bind(teacher).all();
       return json(results);
     }
     const match = path.match(/^\/api\/teacher\/documents\/([a-f0-9-]{36})(?:\/(source|question|approve|publish|online))?$/);

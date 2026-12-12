@@ -230,8 +230,15 @@ async function oversight(db, path, method, data) {
   return json({ ok: true });
 }
 async function content(db, path, method, data, teacher = null) {
+  if (path === '/api/admin/lessons/delete' && method === 'POST') {
+    const result = await db.prepare(`UPDATE lessons SET deleted_at = unixepoch(), published = 0, revision = revision + 1
+      WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ?)`)
+      .bind(field(data, 'id', 1, 64), teacher, teacher).run();
+    if (!result.meta.changes) fail(404, 'Không tìm thấy bài giảng có thể xóa.');
+    return json({ ok: true });
+  }
   if (path === '/api/admin/lessons' && method === 'GET') {
-    const {results} = await db.prepare('SELECT * FROM lessons WHERE (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) ORDER BY position IS NULL, position, rowid').bind(teacher, teacher).all();
+    const {results} = await db.prepare('SELECT * FROM lessons WHERE deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) ORDER BY position IS NULL, position, rowid').bind(teacher, teacher).all();
     return json(results);
   }
   if (path === '/api/admin/lessons' && method === 'POST') {
@@ -253,12 +260,12 @@ async function content(db, path, method, data, teacher = null) {
       const revision = data.revision ?? null;
       if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) fail(400, 'Phiên bản bài giảng không hợp lệ.');
       const result = hasMetadata
-        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1, volume = ?, position = ?, label = ? WHERE id = ? AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
+        ? await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1, volume = ?, position = ?, label = ? WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
           .bind(...values, volume, position, label, id, teacher, teacher, revision, revision).run()
-        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1 WHERE id = ? AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
+        : await db.prepare('UPDATE lessons SET title = ?, topic = ?, content = ?, published = ?, revision = revision + 1 WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) AND (? IS NULL OR revision = ?)')
           .bind(...values, id, teacher, teacher, revision, revision).run();
       if (!result.meta.changes) {
-        const lesson = await db.prepare('SELECT revision FROM lessons WHERE id = ? AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?)')
+        const lesson = await db.prepare('SELECT revision FROM lessons WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?)')
           .bind(id, teacher, teacher).first();
         if (!lesson) fail(404, 'Không tìm thấy bài học.');
         fail(409, 'Bài giảng đã được người khác cập nhật. Hãy mở lại bài để xem bản mới.');

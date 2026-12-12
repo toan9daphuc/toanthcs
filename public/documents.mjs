@@ -46,7 +46,8 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     const count = draft.questions.filter(question => question.approved).length;
     el('document-heading').textContent = draft.title;
     el('document-progress').textContent = count + '/' + draft.questions.length + ' câu đã duyệt' +
-      (draft.exam_id ? ' · Đã công bố vào ngân hàng' : draft.approved ? ' · Đã duyệt cả đề' : '');
+      (draft.exam_deleted_at ? ' · Đã xóa đề khỏi ngân hàng' : draft.exam_id ? ' · Đã công bố vào ngân hàng' :
+        draft.approved ? ' · Đã duyệt cả đề' : '');
     el('document-source').href = '/api/' + base + '/' + draft.id + '/source';
     el('document-questions').replaceChildren(...draft.questions.map((question, index) => {
       const item = node('li');
@@ -66,11 +67,17 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     const current = generation;
     const rows = await api(base);
     if (current !== generation) return;
+    const currentRow = rows.find(item => item.id === draft?.id);
+    if (currentRow?.exam_deleted_at && !draft.exam_deleted_at) {
+      draft.exam_deleted_at = currentRow.exam_deleted_at;
+      render();
+    }
     el('document-records').replaceChildren(...rows.map(item => {
       const action = button('Mở');
       action.onclick = queued(action, () => open(item.id));
       return record(item.title, item.filename + ' · ' + item.total + ' câu · ' +
-        (item.exam_id ? 'Trong ngân hàng' : item.approved ? 'Đã duyệt cả đề' : 'Chờ duyệt'), action);
+        (item.exam_deleted_at ? 'Đã xóa đề khỏi ngân hàng' : item.exam_id ? 'Trong ngân hàng' :
+          item.approved ? 'Đã duyệt cả đề' : 'Chờ duyệt'), action);
     }));
     if (!rows.length) el('document-records').append(node('li', 'Chưa có tài liệu đã soạn.'));
   }

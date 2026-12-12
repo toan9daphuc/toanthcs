@@ -87,6 +87,19 @@ function button(text, handler, className = 'quiet') {
   if (handler) item.addEventListener('click', handler);
   return item;
 }
+function deleteButton(kind, id, label, afterDelete) {
+  const control = button('Xóa', null, 'quiet delete-action');
+  control.setAttribute('aria-label', 'Xóa ' + label);
+  control.onclick = queued(control, async () => {
+    if (!window.confirm('Bạn có muốn xóa ' + label + ' này?')) return;
+    const current = session;
+    await api('teacher/' + kind + '/delete', { id });
+    if (session !== current) return;
+    await afterDelete();
+    if (session === current) status('Đã xóa ' + label + '.');
+  });
+  return control;
+}
 function show(value) {
   session = value?.role === role ? value : null;
   el('login').hidden = Boolean(session);
@@ -253,9 +266,16 @@ function renderManagedLessons() {
   const query = searchText(el('manage-lesson-search').value);
   const result = lessons.filter(lesson => searchText(lesson.title + ' ' + lesson.topic).includes(query));
   el('manage-lessons').replaceChildren(...result.map(lesson => {
-    const controls = node('div', '', 'actions');
-    controls.append(button('Chỉnh sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
+    const controls = node('div', '', 'actions record-actions');
+    controls.append(button('Sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
+    if (lesson.teacher_id) controls.append(deleteButton('lessons', lesson.id, 'bài giảng', async () => {
+      if (el('lesson-form').elements.id.value === lesson.id) {
+        editLesson();
+        clearLessonDraft();
+      }
+      await loadManagedLessons();
+    }));
     return record(lesson.title, lesson.topic + (lesson.published ? ' · Đã công bố' : ' · Bản nháp') +
       (lesson.teacher_id ? '' : ' · Bài mẫu dùng chung'), controls);
   }));
@@ -295,7 +315,8 @@ function restoreLessonDraft() {
   if (data.id && !source) return;
   editLesson({ ...data, teacher_id: source?.teacher_id });
 }
-const tools = { el, api, node, button, onSubmit, queued, status, record };
+const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record,
+  refreshDocuments: () => documents.load() };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
 const documents = role === 'teacher' ? setupDocuments({ ...tools, openExamBank: async id => {

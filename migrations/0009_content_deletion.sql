@@ -1,0 +1,3 @@
+ALTER TABLE questions ADD COLUMN deleted_at INTEGER;
+ALTER TABLE exams ADD COLUMN deleted_at INTEGER;
+ALTER TABLE lessons ADD COLUMN deleted_at INTEGER;
