@@ -95,7 +95,8 @@ export function setupAdmin({ el, api, node, button, queued, onSubmit, status, re
     }
     const results = filter(content.results || [], 'oversight-search', item => [item.name, item.class_name, item.title].join(' '));
     el('oversight-results').replaceChildren(...results.map(item => record(item.name + ' · ' + item.class_name,
-      item.title + ' · ' + item.score + '/10 · ' + formatDate(item.submitted_at), node('span'))));
+      item.title + ' · ' + (item.score == null ? 'Chờ chấm tự luận' : item.score + '/10') +
+      ' · ' + formatDate(item.submitted_at), node('span'))));
     if (!results.length) el('oversight-results').append(node('li', 'Chưa có kết quả phù hợp.'));
     el('oversight-audit').replaceChildren(...(content.audit || []).map(item => record(item.action,
       item.target + ' · ' + formatDate(item.created_at), node('span'))));

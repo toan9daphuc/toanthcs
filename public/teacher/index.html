@@ -175,6 +175,15 @@
 <p id="report-count" aria-live="polite"></p>
 <ul id="report-questions" class="record-list"></ul>
 </section>
+<dialog id="essay-grading" aria-labelledby="essay-grading-title">
+<div class="section-head"><h2 id="essay-grading-title">Chấm tự luận</h2><button id="close-essay-grading" class="quiet" type="button">Đóng</button></div>
+<div id="essay-grading-work" class="control-group"></div>
+<form id="essay-grading-form">
+<p id="essay-grading-summary"></p>
+<label>Tổng điểm phần tự luận<input name="points" type="number" min="0" step="0.01" required></label>
+<button type="submit" class="primary">Lưu điểm</button>
+</form>
+</dialog>
 </section>
 </main>
 </body>

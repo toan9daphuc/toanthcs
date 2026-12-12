@@ -8,6 +8,12 @@ function paperLink(node, title, id, section) {
   return link;
 }
 
+function examResult(result) {
+  if (result.score != null) return result.score + '/10 điểm';
+  const objectiveMax = Math.round((10 - result.essay_max) * 100) / 100;
+  return (objectiveMax > 0 ? result.auto_score + '/' + objectiveMax + ' điểm tự động · ' : '') + 'Chờ chấm tự luận';
+}
+
 export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments }) {
   let generation = 0;
 
@@ -148,10 +154,48 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     function renderResults() {
       const query = searchText(el('results-search').value);
       const rows = results.filter(entry => searchText([entry.name, entry.class_name, entry.title].join(' ')).includes(query));
-      el('exam-results').replaceChildren(...rows.map(entry =>
-        row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+      el('exam-results').replaceChildren(...rows.map(entry => {
+        const review = entry.essay_max > 0 ? button(entry.score == null ? 'Chấm tự luận' : 'Xem bài đã chấm') : null;
+        if (review) review.onclick = queued(review, () => openGrading(entry.id));
+        return row(entry.name + ' · ' + entry.class_name, entry.title + ' · ' + examResult(entry) +
+          ' · ' + date(entry.submitted_at), review);
+      }));
       if (!rows.length) el('exam-results').append(node('li', 'Chưa có kết quả phù hợp.'));
     }
+
+    const gradingDialog = el('essay-grading');
+    const gradingForm = el('essay-grading-form');
+    let grading = null;
+    async function openGrading(id) {
+      const current = generation;
+      const data = await api('teacher/results/attempts/' + id);
+      if (current !== generation) return;
+      grading = data;
+      el('essay-grading-title').textContent = data.name + ' · ' + data.title;
+      el('essay-grading-work').replaceChildren(...data.essays.map(essay => {
+        const part = node('section', '', 'quiz-question');
+        part.append(node('h3', essay.label), node('p', essay.prompt, 'bank-question'),
+          node('h4', 'Bài làm của học sinh'), node('p', essay.answer || 'Bỏ trống', 'bank-question'),
+          node('h4', 'Hướng dẫn chấm'), node('p', essay.explanation, 'bank-question'));
+        return part;
+      }));
+      el('essay-grading-summary').textContent = 'Điểm tự động: ' + data.auto_score + ' · Tự luận tối đa: ' + data.essay_max;
+      gradingForm.elements.points.max = data.essay_max;
+      gradingForm.elements.points.value = data.score == null ? '' : (data.score - data.auto_score).toFixed(2);
+      gradingDialog.showModal();
+    }
+    el('close-essay-grading').onclick = () => gradingDialog.close();
+    onSubmit('essay-grading-form', async ({ points }) => {
+      const current = generation;
+      const review = grading;
+      const { score } = await api('teacher/results/attempts/' + review.id, { points: Number(points), previous_score: review.score });
+      if (current !== generation) return;
+      const result = results.find(entry => entry.id === review.id);
+      if (result) result.score = score;
+      if (gradingDialog.open && grading === review) gradingDialog.close();
+      renderResults();
+      status('Đã lưu điểm: ' + score + '/10.');
+    });
 
     async function load() {
       const current = generation;
@@ -174,6 +218,14 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       if (current !== generation) return;
       exams = latest;
       renderExams();
+    }
+
+    async function loadResults() {
+      const current = generation;
+      const latest = await api('teacher/results', undefined, 15000);
+      if (current !== generation) return;
+      results = latest;
+      renderResults();
     }
 
     function renderExams() {
@@ -202,9 +254,16 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
             document.querySelector('[data-panel="bank-panel"]').click();
             el('question-search').focus();
           }));
+          const visibility = button(exam.published ? 'Ẩn với học sinh' : 'Hiện cho học sinh');
+          visibility.onclick = queued(visibility, async () => {
+            await api('teacher/exams/visibility', { id: exam.id, published: !exam.published });
+            await loadExamBank();
+          });
+          controls.append(visibility);
           if (remove) controls.append(remove);
           const item = row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu/ý · ' +
-            (exam.document_id ? 'Soạn từ tài liệu' : exam.published ? 'Đề tham khảo' : 'Đã ẩn'), controls);
+            (exam.document_id ? 'Soạn từ tài liệu' : 'Đề tham khảo') +
+            (exam.published ? ' · Hiện với học sinh' : ' · Đã ẩn'), controls);
           item.dataset.examId = exam.id;
           return item;
         }
@@ -223,7 +282,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       const selection = select.value;
       const placeholder = node('option', 'Chọn đề');
       placeholder.value = '';
-      select.replaceChildren(placeholder, ...exams.filter(exam => exam.teacher_id && !exam.bank_only).map(exam => {
+      select.replaceChildren(placeholder, ...exams.filter(exam => exam.teacher_id || exam.paper).map(exam => {
         const option = node('option', exam.title);
         option.value = exam.id;
         return option;
@@ -292,7 +351,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       await load();
       status('Đã lưu đề kiểm tra.');
     });
-    return { load, loadExamBank, reset() {
+    return { load, loadExamBank, loadResults, reset() {
       generation++;
       questions = [];
       exams = [];
@@ -303,6 +362,8 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       editQuestion();
       editExam();
       if (examEditor.open) examEditor.close();
+      if (gradingDialog.open) gradingDialog.close();
+      grading = null;
       for (const id of ['question-records', 'exam-records', 'exam-results']) el(id).replaceChildren();
     } };
   }
@@ -319,14 +380,17 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
 
   function answers(form) {
     return Object.fromEntries(Array.from(new FormData(form)).filter(([, value]) => value.trim())
-      .map(([id, value]) => [id, form.elements[id].type === 'text' ? value.trim() : Number(value)]));
+      .map(([id, value]) => [id, ['text', 'textarea'].includes(form.elements[id].type) ? value.trim() : Number(value)]));
   }
 
   function quiz(questions, draft = {}) {
     const form = node('form');
     questions.forEach((question, index) => {
       const fieldset = node('fieldset', '', 'quiz-question');
-      const legend = node('legend', (index + 1) + '. ' + question.prompt);
+      const legend = node('legend', (question.label || 'Câu ' + (index + 1)) + '. ');
+      const prompt = node('span', question.prompt, 'bank-question');
+      if (question.prompt_html) prompt.innerHTML = question.prompt_html;
+      legend.append(prompt);
       fieldset.append(legend);
       if (question.choices.length) {
         question.choices.forEach((choice, choiceIndex) => {
@@ -336,15 +400,20 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
           input.name = question.id;
           input.value = choiceIndex;
           input.checked = draft[question.id] === choiceIndex;
-          label.append(input, node('span', String.fromCharCode(65 + choiceIndex) + '. ' + choice));
+          const option = node('span', String.fromCharCode(65 + choiceIndex) + '. ');
+          const content = node('span', choice);
+          if (question.choices_html) content.innerHTML = question.choices_html[choiceIndex];
+          option.append(content);
+          label.append(input, option);
           fieldset.append(label);
         });
       } else {
-        const label = node('label', 'Đáp án ngắn');
-        const input = node('input');
+        const label = node('label', question.essay ? 'Bài làm tự luận' : 'Đáp án ngắn');
+        const input = node(question.essay ? 'textarea' : 'input');
         input.name = question.id;
-        input.type = 'text';
-        input.maxLength = 200;
+        if (question.essay) input.rows = 5;
+        else input.type = 'text';
+        input.maxLength = question.essay ? 2500 : 200;
         input.autocomplete = 'off';
         input.value = draft[question.id] ?? '';
         label.append(input);
@@ -433,7 +502,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       attempt = null;
       examForm = null;
       await loadExams();
-      status('Đã nộp bài · ' + result.score + '/10 điểm.');
+      status('Đã nộp bài · ' + examResult(result) + '.');
     } catch (error) {
       if (attempt === active) active.submitting = false;
       throw error;
@@ -447,11 +516,11 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     const clock = node('p', '', 'progress');
     const answered = node('p', '', 'muted');
     const remaining = performance.now() + (data.deadline - data.serverTime) * 1000;
-    const sorted = [...data.questions.filter(q => q.choices.length), ...data.questions.filter(q => !q.choices.length)];
+    const sorted = data.paper ? data.questions : [...data.questions.filter(q => q.choices.length), ...data.questions.filter(q => !q.choices.length)];
     const form = quiz(sorted, data.draft);
-    if (sorted.some(q => q.choices.length)) form.prepend(node('h3', 'Phần I · Trắc nghiệm'));
+    if (!data.paper && sorted.some(q => q.choices.length)) form.prepend(node('h3', 'Phần I · Trắc nghiệm'));
     const shortIndex = sorted.findIndex(q => !q.choices.length);
-    if (shortIndex >= 0) form.querySelectorAll('fieldset')[shortIndex].before(node('h3',
+    if (!data.paper && shortIndex >= 0) form.querySelectorAll('fieldset')[shortIndex].before(node('h3',
       shortIndex ? 'Phần II · Trả lời ngắn' : 'Trả lời ngắn'));
     attempt = data;
     examForm = form;
@@ -494,11 +563,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       const row = node('div', '', 'course-row');
       const details = node('div');
       details.append(node('strong', exam.title), node('small',
-        (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + (exam.paper ? ' câu/ý · Bài làm trên giấy' : ' câu')));
-      if (exam.paper) {
-        row.append(details, paperLink(node, 'Xem đề', exam.id, 'exam'));
-        return row;
-      }
+        (exam.minutes ? exam.minutes + ' phút · ' : '') + exam.total + (exam.paper ? ' câu/ý' : ' câu')));
       const control = button(exam.bank_preview ? 'Xem đề' : exam.attempt_id ? 'Tiếp tục' : 'Bắt đầu làm bài');
       control.onclick = queued(control, async () => {
         if (attempt && attempt.id !== exam.attempt_id) throw new Error('Hãy nộp đề đang làm trước khi mở đề khác.');
@@ -538,14 +603,17 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
         const data = await api('exams/start', { id: exam.id });
         if (current === generation) renderAttempt(data);
       });
-      row.append(details, control);
+      const controls = node('div', '', 'actions record-actions');
+      if (exam.paper) controls.append(paperLink(node, 'Bản xem trước trên giấy', exam.id, 'exam'));
+      controls.append(control);
+      row.append(details, controls);
       return row;
     });
     const online = exams.some(exam => !exam.bank_preview);
     list.replaceChildren(...(online ? [node('p', 'Đồng hồ bắt đầu khi em chọn Bắt đầu làm bài.')] :
       exams.length ? [] : [node('p', 'Chưa có đề được công bố.')]), ...rows);
     if (history.length) list.append(node('h3', 'Lịch sử kiểm tra'), ...history.map(entry =>
-      node('p', entry.title + ' · ' + entry.score + '/10 · ' + date(entry.submitted_at))));
+      node('p', entry.title + ' · ' + examResult(entry) + ' · ' + date(entry.submitted_at))));
     if (!attempt) {
       el('exam-work').replaceChildren();
       el('exam-work').hidden = true;

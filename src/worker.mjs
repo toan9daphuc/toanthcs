@@ -37,7 +37,7 @@ function field(data, key, minimum, maximum, trim = true) {
   if (value.length < minimum || value.length > maximum) fail(400, 'Vui lòng kiểm tra độ dài các trường đã nhập.');
   return value;
 }
-async function body(request, serverRequest = false) {
+async function body(request, serverRequest = false, maxSize = serverRequest ? 1200000 : 100000) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') fail(415, 'Dữ liệu gửi lên phải ở dạng JSON.');
   if (!serverRequest && request.headers.get('origin') !== new URL(request.url).origin) fail(403, 'Yêu cầu phải gửi từ trang này.');
   const reader = request.body?.getReader();
@@ -49,7 +49,7 @@ async function body(request, serverRequest = false) {
     const {done, value} = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > (serverRequest ? 1200000 : 100000)) {
+    if (size > maxSize) {
       await reader.cancel();
       fail(413, 'Dữ liệu quá lớn.');
     }
@@ -315,7 +315,8 @@ async function api(request, env, path) {
     return json({ ok: true });
   }
   const binaryUpload = path === '/api/teacher/documents/generate';
-  const data = method === 'POST' && !binaryUpload ? await body(request) : {};
+  const examAnswers = path === '/api/exams/submit' || path === '/api/exams/draft';
+  const data = method === 'POST' && !binaryUpload ? await body(request, false, examAnswers ? 350000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');

@@ -193,7 +193,7 @@ export function documentRoutes({ json, fail, field, limit }) {
       WHERE id = ? AND teacher_id = ? AND revision = ? AND exam_id IS NULL`)
         .bind(id, row.id, teacher, row.revision),
       db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, bank_only)
-      SELECT ?, ?, ?, ?, 0, ?, 1 WHERE EXISTS (SELECT 1 FROM document_drafts WHERE id = ? AND exam_id = ?)`)
+      SELECT ?, ?, ?, ?, 1, ?, 1 WHERE EXISTS (SELECT 1 FROM document_drafts WHERE id = ? AND exam_id = ?)`)
         .bind(id, row.title, row.minutes, JSON.stringify(questions.map(question => question.id)), teacher, row.id, id)
     ]);
     const latest = await get(db, teacher, row.id);

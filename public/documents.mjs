@@ -30,7 +30,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
       draft.exam_id ? 'Đề đã có trong Ngân hàng đề. Câu hỏi và lời giải được cập nhật khi lưu.' :
       dirty || draft.questions.some(q => !q.approved) ? 'Hãy lưu và duyệt từng câu trước.' :
       metadataDirty || !draft.approved ? 'Bấm Duyệt cả đề để lưu thông tin và bật nút công bố.' :
-      'Đề đã duyệt và sẵn sàng công bố.';
+      'Đề đã duyệt. Sau khi công bố, học sinh có thể xem và làm bài trực tuyến.';
     const type = form.elements.type.value;
     el('document-choices').hidden = type !== 'choice';
     form.elements.prompt.maxLength = type === 'essay' ? 3500 : 1000;

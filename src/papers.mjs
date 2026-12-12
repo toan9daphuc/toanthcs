@@ -6,7 +6,7 @@ const escape = value => String(value).replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[character]);
 
-function math(value) {
+export function paperMath(value) {
   return value.split('$').map((part, index) => {
     if (index % 2 === 0) return escape(part);
     try {
@@ -16,6 +16,7 @@ function math(value) {
     }
   }).join('');
 }
+const math = paperMath;
 const score = value => String(value).replace('.', ',');
 const label = question => levels[question.level] + ' · ' + score(question.points) + ' điểm';
 
@@ -88,18 +89,26 @@ function matrix(questions) {
         1, question.number, score(question.points)]));
 }
 
-async function referencePaper(db, exam, section) {
+export async function paperQuestions(db, exam) {
+  if (exam.document_questions) {
+    const questions = JSON.parse(exam.document_questions);
+    const essays = questions.filter(question => question.type === 'essay').length;
+    const objective = questions.length - essays;
+    return questions.map(question => {
+      const essay = question.type === 'essay';
+      return { ...question, essay, short_answer: question.answer,
+        points: essay ? (objective ? 6 : 10) / essays : (essays ? 4 : 10) / objective };
+    });
+  }
   const { results } = await db.prepare(`SELECT q.id, q.topic, q.prompt, q.choices, q.correct, q.explanation, q.essay,
       CASE WHEN q.recognition = 1 THEN 0 ELSE q.level END AS level
     FROM json_each(?) ids JOIN questions q ON q.id = ids.value
     WHERE q.deleted_at IS NULL ORDER BY ids.key`).bind(exam.question_ids).all();
   const specification = new Map(JSON.parse(exam.published_questions).map(row => [row.id, row.objective]));
-  const questions = results.map((row, index) => ({
+  return results.map((row, index) => ({
     ...row, essay: Boolean(row.essay), choices: JSON.parse(row.choices),
     number: index + 1, points: row.essay ? 1 : 0.25, objective: specification.get(row.id)
   }));
-  return section === 'exam' ? questionsPage(exam, questions) :
-    section === 'key' ? answerKey(exam, questions) : matrix(questions);
 }
 
 export async function renderPaper(db, id, section, session) {
@@ -108,11 +117,19 @@ export async function renderPaper(db, id, section, session) {
     FROM exams e LEFT JOIN document_drafts d ON d.exam_id = e.id
     WHERE e.id = ? AND e.deleted_at IS NULL AND (
       (e.paper_notes IS NOT NULL AND (e.published = 1 OR ? <> 'student')) OR
-      (e.bank_only = 1 AND d.teacher_id = ? AND e.teacher_id = d.teacher_id AND ? <> 'matrix')
-    )`).bind(id, session.role, session.role === 'teacher' ? session.teacher_id : null, section).first();
+      (e.bank_only = 1 AND d.approved = 1 AND e.teacher_id = d.teacher_id AND ? <> 'matrix' AND
+        ((? = 'student' AND e.published = 1 AND ? = 'exam') OR d.teacher_id = ?))
+    )`).bind(id, session.role, section, session.role, section,
+      session.role === 'teacher' ? session.teacher_id : null).first();
   if (!exam) return;
   const title = escape(exam.title);
-  const content = exam.document_questions ? importedPaper(exam, section) : await referencePaper(db, exam, section);
+  let content;
+  if (exam.document_questions) content = importedPaper(exam, section);
+  else {
+    const questions = await paperQuestions(db, exam);
+    content = section === 'exam' ? questionsPage(exam, questions) :
+      section === 'key' ? answerKey(exam, questions) : matrix(questions);
+  }
   return new Response('<!doctype html><html lang="vi"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title +
     '</title><link rel="stylesheet" href="/paper.css"></head><body><main><h1>' + title +

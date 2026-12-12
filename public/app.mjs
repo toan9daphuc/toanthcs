@@ -334,7 +334,12 @@ function showPanel(id) {
   for (const item of panelButtons) item.setAttribute('aria-pressed', String(item.dataset.panel === id));
   for (const panel of document.querySelectorAll('[data-workspace-panel]')) panel.hidden = panel.id !== id;
 }
-for (const item of panelButtons) item.onclick = () => showPanel(item.dataset.panel);
+for (const item of panelButtons) {
+  item.onclick = role === 'teacher' && item.dataset.panel === 'results-panel' ? queued(item, async () => {
+    showPanel('results-panel');
+    await classroom.loadResults();
+  }) : () => showPanel(item.dataset.panel);
+}
 if (panelButtons.length) showPanel(panelButtons[0].dataset.panel);
 onSubmit('login-form', async (data, form) => {
   await api(role === 'student' ? 'login' : role + '/login', data);

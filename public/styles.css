@@ -118,6 +118,7 @@ select {
 .course-row small, .course-row strong { display: block; }
 .course-row small { color: var(--muted); }
 .course-row button { flex: none; }
+#exam-list .course-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .lesson-detail h2 { margin-block: 20px; }
 #lesson-content section { margin-block: 24px; }
 #lesson-content h3, #lesson-content p { margin-block: 0 7px; }
@@ -142,6 +143,7 @@ select {
 @media (max-width: 560px) {
   .catalog-filters { grid-template-columns: 1fr; }
   .course-row { align-items: flex-start; padding-inline: 12px; }
+  #exam-list .course-row { flex-direction: column; }
 }
 
 .workspace-nav { margin-bottom: 18px; }
@@ -166,7 +168,7 @@ select {
 .exam-picker-row .actions { flex-shrink: 0; }
 dialog { width: min(440px, calc(100% - 24px)); border: 1px solid var(--border); border-radius: 12px; padding: 22px; color: inherit; }
 dialog::backdrop { background: #101d3580; }
-#exam-editor { width: min(720px, calc(100% - 24px)); max-height: 90dvh; }
+#exam-editor, #essay-grading { width: min(720px, calc(100% - 24px)); max-height: 90dvh; }
 
 .document-review { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
 .document-editor { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr); gap: 18px; margin-block: 18px; }
