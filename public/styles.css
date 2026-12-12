@@ -39,6 +39,7 @@ input:not([type=checkbox]), textarea { padding: 9px 11px; border: 1px solid #9ba
 textarea { resize: vertical; }
 button { border: 1px solid transparent; border-radius: 8px; padding: 8px 15px; cursor: pointer; font-weight: 650; }
 button:disabled { opacity: .65; cursor: wait; }
+#document-review button:disabled { cursor: default; }
 .primary { background: var(--blue); color: #fff; }
 .primary:hover:not(:disabled) { background: #10367e; }
 .quiet { background: #edf2fc; color: #183b7f; border-color: #dbe5f8; }

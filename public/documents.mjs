@@ -7,6 +7,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   let draft = null;
   let selected = 0;
   let busy = false;
+  let publishing = false;
   let dirty = false;
   let metadataDirty = false;
   let generation = 0;
@@ -15,11 +16,20 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     if (!draft) return;
     const locked = busy || Boolean(draft.exam_id);
     el('document-question-fields').disabled = locked;
-    el('reload-document').disabled = busy || (!dirty && !metadataDirty);
+    el('reload-document').disabled = busy;
     examForm.elements.title.disabled = locked;
     examForm.elements.minutes.disabled = locked;
     el('approve-document-exam').disabled = locked || dirty || draft.questions.some(q => !q.approved);
     el('publish-document-exam').disabled = locked || dirty || metadataDirty || !draft.approved;
+    el('approve-document-exam').hidden = Boolean(draft.exam_id);
+    el('publish-document-exam').hidden = Boolean(draft.exam_id);
+    el('open-published-exam').hidden = !draft.exam_id || Boolean(draft.exam_deleted_at);
+    el('document-publish-state').textContent = publishing ? 'Đang công bố đề…' :
+      draft.exam_deleted_at ? 'Đề đã được xóa khỏi ngân hàng.' :
+      draft.exam_id ? 'Đề đã có trong Ngân hàng đề, kèm đáp án và lời giải.' :
+      dirty || draft.questions.some(q => !q.approved) ? 'Hãy lưu và duyệt từng câu trước.' :
+      metadataDirty || !draft.approved ? 'Bấm Duyệt cả đề để lưu thông tin và bật nút công bố.' :
+      'Đề đã duyệt và sẵn sàng công bố.';
     const type = form.elements.type.value;
     el('document-choices').hidden = type !== 'choice';
     form.elements.prompt.maxLength = type === 'essay' ? 3500 : 1000;
@@ -105,9 +115,11 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     if (!draft || busy) return;
     const current = generation;
     busy = true;
+    publishing = action === 'publish';
     updateControls();
     try {
-      const result = await api(base + '/' + draft.id + '/' + action, { ...data, revision: draft.revision });
+      const result = await api(base + '/' + draft.id + '/' + action, { ...data, revision: draft.revision },
+        publishing ? 20000 : undefined);
       if (current !== generation) return;
       draft = result;
       if (action === 'question') {
@@ -121,15 +133,33 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
         examForm.elements.title.value = draft.title;
         examForm.elements.minutes.value = draft.minutes;
       }
+      if (action === 'publish') {
+        publishing = false;
+        render();
+        status('Đã công bố đề vào Ngân hàng đề.');
+        const publishedDraft = draft;
+        const stillCurrent = () => current === generation && draft === publishedDraft &&
+          !el('documents-panel').hidden;
+        void load().catch(() => {});
+        void openExamBank(draft.exam_id, stillCurrent).catch(() => {
+          if (stillCurrent()) status('Đề đã công bố. Hãy bấm Mở trong ngân hàng đề để tải lại danh sách.');
+        });
+        return;
+      }
       render();
-      await Promise.all([load(), ...(action === 'publish' ? [openExamBank(draft.exam_id)] : [])]);
+      await load();
       if (current !== generation) return;
-      status(action === 'publish' ? 'Đã công bố đề vào Ngân hàng đề.' :
-        action === 'approve' ? 'Đã duyệt cả đề. Có thể công bố vào ngân hàng.' :
+      status(action === 'approve' ? 'Đã duyệt cả đề. Có thể công bố vào ngân hàng.' :
           data.approved ? 'Đã duyệt câu.' : 'Đã lưu câu. Câu này cần duyệt trước khi công bố.');
+    } catch (error) {
+      if (action === 'publish' && error.name === 'TimeoutError') {
+        throw new Error('Chưa nhận được xác nhận công bố. Hãy bấm Tải lại bản đã lưu để kiểm tra trước khi thử lại.');
+      }
+      throw error;
     } finally {
       if (current === generation) {
         busy = false;
+        publishing = false;
         updateControls();
       }
     }
@@ -180,6 +210,11 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   el('save-document-question').onclick = queued(el('save-document-question'), () => mutate('question', questionData(false)), updateControls);
   onSubmit('document-exam', ({ title, minutes }) => mutate('approve', { title, minutes: Number(minutes) }), updateControls);
   el('publish-document-exam').onclick = queued(el('publish-document-exam'), () => mutate('publish', {}), updateControls);
+  const openPublished = el('open-published-exam');
+  openPublished.onclick = queued(openPublished, async () => {
+    const current = draft;
+    await openExamBank(current.exam_id, () => draft === current && !el('documents-panel').hidden);
+  });
   el('reload-document').onclick = queued(el('reload-document'), () => open(draft.id, true), updateControls);
   document.addEventListener('open-document-draft', queued(button(''), async event => {
     await open(event.detail);
@@ -193,6 +228,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
       generation++;
       draft = null;
       busy = false;
+      publishing = false;
       dirty = false;
       metadataDirty = false;
       el('document-upload').reset();

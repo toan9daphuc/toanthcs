@@ -163,6 +163,20 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       [questions, exams, results] = result;
       renderBank();
       editExam(ongoing);
+      renderExams();
+      renderResults();
+    }
+
+    async function loadExamBank() {
+      const current = generation;
+      const latest = await api('teacher/exams', undefined, 15000);
+      if (current !== generation) return;
+      exams = latest;
+      renderExams();
+    }
+
+    function renderExams() {
+      const current = generation;
       el('exam-records').replaceChildren(...exams.map(exam => {
         const controls = node('div', '', 'actions record-actions');
         const open = (value) => { editExam(value); examForm.elements.title.focus(); };
@@ -222,7 +236,6 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       }));
       select.value = [...select.options].some(option => option.value === selection) ? selection : '';
       if (select.value !== selection) clearReport();
-      renderResults();
     }
 
     function clearReport() {
@@ -284,7 +297,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
       await load();
       status('Đã lưu đề kiểm tra.');
     });
-    return { load, reset() {
+    return { load, loadExamBank, reset() {
       generation++;
       questions = [];
       exams = [];

@@ -8,11 +8,13 @@ let lessons = [];
 let selected = null;
 let session = null;
 
-async function api(path, data) {
-  const response = await fetch('/api/' + path, data === undefined ? {} : {
+async function api(path, data, timeout) {
+  const options = data === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
     body: data instanceof Blob ? data : JSON.stringify(data)
-  });
+  };
+  if (timeout) options.signal = AbortSignal.timeout(timeout);
+  const response = await fetch('/api/' + path, options);
   if (!response.ok) {
     const result = await response.json().catch(() => null);
     throw Object.assign(new Error(result?.error || 'Không kết nối được với máy chủ.'), { status: response.status });
@@ -319,10 +321,11 @@ const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, r
   refreshDocuments: () => documents.load() };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
-const documents = role === 'teacher' ? setupDocuments({ ...tools, openExamBank: async id => {
-  await classroom.load();
+const documents = role === 'teacher' ? setupDocuments({ ...tools, openExamBank: async (id, stillCurrent) => {
+  await classroom.loadExamBank();
+  if (!session || !stillCurrent()) return;
   const item = el('exam-records').querySelector(`[data-exam-id="${CSS.escape(id)}"]`);
-  if (!item || !session) return;
+  if (!item) throw new Error('Chưa thấy đề trong ngân hàng. Hãy tải lại bản đã lưu để kiểm tra trạng thái.');
   showPanel('exams-panel');
   item.querySelector('button')?.focus();
 } }) : null;
