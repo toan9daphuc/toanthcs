@@ -269,7 +269,13 @@ function restoreLessonDraft() {
 const tools = { el, api, node, button, onSubmit, queued, status, record };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
-const documents = role === 'teacher' ? setupDocuments({ ...tools, refreshBank: () => classroom.load() }) : null;
+const documents = role === 'teacher' ? setupDocuments({ ...tools, openExamBank: async id => {
+  await classroom.load();
+  const item = el('exam-records').querySelector(`[data-exam-id="${CSS.escape(id)}"]`);
+  if (!item || !session) return;
+  showPanel('exams-panel');
+  item.querySelector('button')?.focus();
+} }) : null;
 const panelButtons = [...document.querySelectorAll('[data-panel]')];
 function showPanel(id) {
   for (const item of panelButtons) item.setAttribute('aria-pressed', String(item.dataset.panel === id));

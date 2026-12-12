@@ -1,6 +1,6 @@
 const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 
-export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, refreshBank }) {
+export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank }) {
   const base = 'teacher/documents';
   const form = el('document-question');
   const examForm = el('document-exam');
@@ -115,10 +115,11 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
         examForm.elements.minutes.value = draft.minutes;
       }
       render();
-      status(action === 'publish' ? 'Đã công bố đề và lưu các câu vào ngân hàng.' :
+      await Promise.all([load(), ...(action === 'publish' ? [openExamBank(draft.exam_id)] : [])]);
+      if (current !== generation) return;
+      status(action === 'publish' ? 'Đã công bố đề vào Ngân hàng đề.' :
         action === 'approve' ? 'Đã duyệt cả đề. Có thể công bố vào ngân hàng.' :
           data.approved ? 'Đã duyệt câu.' : 'Đã lưu câu. Câu này cần duyệt trước khi công bố.');
-      await Promise.all([load(), ...(action === 'publish' ? [refreshBank()] : [])]);
     } finally {
       if (current === generation) {
         busy = false;

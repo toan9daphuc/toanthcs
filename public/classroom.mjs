@@ -156,11 +156,24 @@ export function setupClassroom({ el, api, node, button, onSubmit, queued, status
         if (exam.bank_only) {
           const review = button('Xem đề và đáp án', () =>
             document.dispatchEvent(new CustomEvent('open-document-draft', { detail: exam.document_id })));
-          const ids = exam.question_ids.filter(id => questions.some(q => q.id === id && q.active && !q.practice && !q.essay));
           controls.append(review);
-          if (ids.length) controls.append(button('Tạo đề làm trực tuyến', () =>
-            open({ ...exam, id: '', question_ids: ids, published: false })));
-          return row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · Trong ngân hàng', controls);
+          const availableIds = ids => ids.filter(id => questions.some(q => q.id === id && q.active && !q.practice && !q.essay));
+          if (exam.has_online_questions || availableIds(exam.question_ids).length) {
+            const online = button('Tạo đề làm trực tuyến');
+            online.onclick = queued(online, async () => {
+              const { question_ids } = await api('teacher/documents/' + exam.document_id + '/online', {});
+              if (current !== generation) return;
+              await load();
+              if (current !== generation) return;
+              const ids = availableIds(question_ids);
+              if (!ids.length) throw new Error('Không có câu hỏi đang hoạt động để tạo đề trực tuyến.');
+              open({ ...exam, id: '', question_ids: ids, published: false });
+            });
+            controls.append(online);
+          }
+          const item = row(exam.title, exam.minutes + ' phút · ' + exam.question_ids.length + ' câu · Trong ngân hàng', controls);
+          item.dataset.examId = exam.id;
+          return item;
         }
         if (exam.teacher_id) controls.append(button('Sửa', () => open(exam)));
         controls.append(button('Nhân bản', () => open({ ...exam, id: '', published: false })));

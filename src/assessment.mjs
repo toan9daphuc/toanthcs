@@ -97,9 +97,12 @@ export function assessmentRoutes({ json, fail, field, now }) {
     }
     if (path === '/api/admin/exams') {
       if (method === 'GET') {
-        const { results } = await db.prepare(`SELECT id, title, minutes, question_ids, published, teacher_id, bank_only,
-          (SELECT id FROM document_drafts WHERE exam_id = exams.id) AS document_id FROM exams
-          WHERE bank_revision IS NULL AND (? IS NULL OR teacher_id = ? OR teacher_id IS NULL) ORDER BY rowid`).bind(teacher, teacher).all();
+        const { results } = await db.prepare(`SELECT exams.id, exams.title, exams.minutes, exams.question_ids, published, exams.teacher_id, bank_only,
+          d.id AS document_id, EXISTS (
+            SELECT 1 FROM json_each(d.questions) WHERE json_extract(value, '$.type') IN ('choice', 'short')
+          ) AS has_online_questions FROM exams LEFT JOIN document_drafts d ON d.exam_id = exams.id
+          WHERE bank_revision IS NULL AND (? IS NULL OR exams.teacher_id = ? OR exams.teacher_id IS NULL)
+          ORDER BY exams.rowid`).bind(teacher, teacher).all();
         return json(results.map(exam => ({ ...exam, question_ids: JSON.parse(exam.question_ids) })));
       }
       const id = data.id || crypto.randomUUID();

@@ -8,9 +8,9 @@ Cloudflare Workers chạy API. Static Assets phục vụ giao diện. D1 lưu t�
 
 ## Soạn đề từ tài liệu
 
-Trong trang giáo viên, mở **Soạn từ tài liệu**, chọn đề thi hoặc đề cương rồi tải tệp PDF, JPG hoặc PNG (tối đa 8 MB, 30 câu). Gemini đọc tệp và soạn đáp án, lời giải. Giáo viên có thể tải lại tài liệu gốc để đối chiếu, chỉnh sửa rồi duyệt từng câu. Sau khi duyệt cả đề, nút **Công bố vào ngân hàng đề** lưu đề và câu hỏi vào ngân hàng của giáo viên.
+Trong trang giáo viên, mở **Soạn từ tài liệu**, chọn đề thi hoặc đề cương rồi tải tệp PDF, JPG hoặc PNG (tối đa 8 MB, 30 câu). Gemini đọc tệp và soạn đáp án, lời giải. Giáo viên có thể tải lại tài liệu gốc để đối chiếu, chỉnh sửa rồi duyệt từng câu. Sau khi duyệt cả đề, nút **Công bố vào ngân hàng đề** lưu đề hoàn chỉnh và mở mục **Ngân hàng đề**.
 
-Đề trong ngân hàng có thể gồm câu tự luận và vẫn giữ tài liệu gốc. Chức năng tạo đề làm trực tuyến lấy lại các câu trắc nghiệm và trả lời ngắn chấm được tự động. Sau khi xem trước, giáo viên có thể công bố đề trực tuyến như bình thường.
+Đề trong ngân hàng có thể gồm câu tự luận và vẫn giữ tài liệu gốc. Khi giáo viên chọn **Tạo đề làm trực tuyến**, hệ thống đưa các câu trắc nghiệm và trả lời ngắn vào ngân hàng câu hỏi để soạn đề trực tuyến. Sau khi xem trước, giáo viên có thể công bố đề trực tuyến như bình thường.
 
 ### Ngân hàng Toán 7 trên Google Apps Script
 

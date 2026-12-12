@@ -187,26 +187,29 @@ export function documentRoutes({ json, fail, field, limit }) {
   async function publish(db, teacher, row, questions) {
     if (!row.approved) fail(409, 'Hãy duyệt toàn bộ đề trước khi công bố vào ngân hàng.');
     const id = crypto.randomUUID();
-    const actions = [db.prepare(`UPDATE document_drafts SET exam_id = ?, revision = revision + 1, updated_at = unixepoch()
+    await db.batch([
+      db.prepare(`UPDATE document_drafts SET exam_id = ?, revision = revision + 1, updated_at = unixepoch()
       WHERE id = ? AND teacher_id = ? AND revision = ? AND exam_id IS NULL`)
-      .bind(id, row.id, teacher, row.revision)];
-    for (const question of questions) {
-      const essay = question.type === 'essay';
-      const explanation = [essay && question.answer, question.explanation].filter(Boolean).join('\n\n');
-      actions.push(db.prepare(`INSERT INTO questions
-        (id, topic, prompt, choices, correct, explanation, short_answer, active, level, hint, practice, teacher_id, essay)
-        SELECT ?, ?, ?, ?, ?, ?, ?, 1, ?, '', 0, ?, ? WHERE EXISTS (
-          SELECT 1 FROM document_drafts WHERE id = ? AND exam_id = ?)`)
-        .bind(question.id, question.topic, question.prompt, JSON.stringify(question.choices), Math.max(question.correct, 0),
-          explanation, question.type === 'short' ? question.answer : null, question.level, teacher, Number(essay), row.id, id));
-    }
-    actions.push(db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, bank_only)
+        .bind(id, row.id, teacher, row.revision),
+      db.prepare(`INSERT INTO exams (id, title, minutes, question_ids, published, teacher_id, bank_only)
       SELECT ?, ?, ?, ?, 0, ?, 1 WHERE EXISTS (SELECT 1 FROM document_drafts WHERE id = ? AND exam_id = ?)`)
-      .bind(id, row.title, row.minutes, JSON.stringify(questions.map(question => question.id)), teacher, row.id, id));
-    await db.batch(actions);
+        .bind(id, row.title, row.minutes, JSON.stringify(questions.map(question => question.id)), teacher, row.id, id)
+    ]);
     const latest = await get(db, teacher, row.id);
     if (!latest.exam_id) fail(409, 'Bản soạn đã thay đổi. Hãy mở lại trước khi công bố.');
     return json(view(latest));
+  }
+
+  async function prepareOnlineExam(db, teacher, row) {
+    if (!row.exam_id) fail(409, 'Hãy công bố đề vào ngân hàng trước.');
+    const questions = JSON.parse(row.questions);
+    const online = questions.filter(question => question.type !== 'essay');
+    if (online.length) await db.batch(online.map(question => db.prepare(`INSERT INTO questions
+      (id, topic, prompt, choices, correct, explanation, short_answer, active, level, hint, practice, teacher_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, '', 0, ?) ON CONFLICT(id) DO NOTHING`)
+      .bind(question.id, question.topic, question.prompt, JSON.stringify(question.choices), Math.max(question.correct, 0),
+        question.explanation, question.type === 'short' ? question.answer : null, question.level, teacher)));
+    return json({ question_ids: questions.map(question => question.id) });
   }
 
   return async function documents(request, env, db, path, method, data, teacher) {
@@ -217,7 +220,7 @@ export function documentRoutes({ json, fail, field, limit }) {
         WHERE teacher_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 100`).bind(teacher).all();
       return json(results);
     }
-    const match = path.match(/^\/api\/teacher\/documents\/([a-f0-9-]{36})(?:\/(source|question|approve|publish))?$/);
+    const match = path.match(/^\/api\/teacher\/documents\/([a-f0-9-]{36})(?:\/(source|question|approve|publish|online))?$/);
     if (!match) fail(404, 'Không tìm thấy chức năng.');
     const [, id, action] = match;
     const row = await get(db, teacher, id);
@@ -232,6 +235,7 @@ export function documentRoutes({ json, fail, field, limit }) {
       });
     }
     if (method === 'GET' && !action) return json(view(row));
+    if (method === 'POST' && action === 'online') return prepareOnlineExam(db, teacher, row);
     if (method !== 'POST' || !['question', 'approve', 'publish'].includes(action)) fail(404, 'Không tìm thấy chức năng.');
     if (row.exam_id && action === 'publish') return json(view(row));
     if (row.exam_id) fail(409, 'Bản soạn đã được công bố vào ngân hàng.');
