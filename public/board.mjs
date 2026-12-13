@@ -1,13 +1,14 @@
-import { decodeDrawing, encodeDrawing, validDrawing } from './drawings.mjs';
+import { decodeDrawing, encodeDrawing, lineGeometry, validDrawing } from './drawings.mjs';
 
 const tools = [
   ['point', 'Điểm', 1], ['label', 'Đặt tên điểm', 1], ['vertices', 'Đặt tên các đỉnh', 1],
-  ['line', 'Đường thẳng', 2], ['segment', 'Đoạn thẳng', 2], ['intersection', 'Giao điểm', 2],
+  ['line', 'Đường thẳng', 2], ['ray', 'Tia', 2], ['segment', 'Đoạn thẳng', 2], ['intersection', 'Giao điểm', 2],
   ['circle', 'Đường tròn', 2], ['perpendicular', 'Đường vuông góc', 2],
   ['arc', 'Cung tròn', 3], ['polygon', 'Đa giác', Infinity], ['right', 'Tam giác vuông', 3], ['free', 'Nét tự do', 0]
 ];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const contains = (type, t) => type === 'line' || (t >= 0 && (type === 'ray' || t <= 1));
 
 export function setupBoard(el) {
   const dialog = el('drawing-board');
@@ -34,11 +35,20 @@ export function setupBoard(el) {
     ctx.stroke();
   }
 
-  function line(a, b) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const scale = Math.hypot(canvas.width, canvas.height) / Math.hypot(dx, dy);
-    path([{ x: a.x - dx * scale, y: a.y - dy * scale }, { x: a.x + dx * scale, y: a.y + dy * scale }]);
+  function line(shape) {
+    const { start, end, arrow, label } = lineGeometry(shape);
+    path([start, end]);
+    if (arrow) {
+      path(arrow);
+      dot(start);
+    }
+    if (shape.name) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(shape.name, label.x, label.y);
+      ctx.restore();
+    }
   }
 
   function dot(point, name) {
@@ -61,7 +71,7 @@ export function setupBoard(el) {
     for (const shape of shapes) {
       const [a, b, c] = shape.points;
       if (shape.type === 'point') dot(a, shape.name);
-      else if (shape.type === 'line') line(a, b);
+      else if (shape.type === 'line' || shape.type === 'ray') line(shape);
       else if (shape.type === 'circle' || shape.type === 'arc') {
         ctx.beginPath();
         ctx.arc(a.x, a.y, distance(a, b), c ? angle(a, b) : 0, c ? angle(a, c) : Math.PI * 2);
@@ -79,8 +89,10 @@ export function setupBoard(el) {
     }
     const [, label, count] = tools.find(([value]) => value === tool.value);
     instruction.textContent = message || ({
-      perpendicular: 'Chọn một đường hoặc đoạn có sẵn, rồi chọn điểm mà đường vuông góc đi qua.',
-      intersection: 'Chọn hai đường hoặc đoạn thẳng đã vẽ.',
+      line: 'Chọn hai điểm khác nhau rồi đặt tên đường thẳng.',
+      ray: 'Chọn gốc tia, rồi chọn một điểm khác để xác định hướng tia.',
+      perpendicular: 'Chọn đường thẳng, tia hoặc đoạn thẳng, rồi chọn điểm mà đường vuông góc đi qua.',
+      intersection: 'Chọn hai hình đã vẽ trong các loại đường thẳng, tia, đoạn thẳng.',
       right: 'Chọn đỉnh góc vuông, một điểm theo cạnh thứ nhất rồi một điểm xác định chiều cao.',
       arc: 'Chọn tâm, điểm đầu và hướng đến điểm cuối của cung.',
       polygon: 'Chọn lần lượt các đỉnh rồi bấm Khép đa giác.',
@@ -94,17 +106,24 @@ export function setupBoard(el) {
 
   function lineAt(point) {
     return shapes.findLast(shape => {
-      if (!['line', 'segment'].includes(shape.type)) return false;
+      if (!['line', 'ray', 'segment'].includes(shape.type)) return false;
       const [a, b] = shape.points;
       const dx = b.x - a.x, dy = b.y - a.y;
       const projection = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy);
-      return (shape.type === 'line' || (projection >= 0 && projection <= 1)) &&
+      return contains(shape.type, projection) &&
         distance(point, { x: a.x + projection * dx, y: a.y + projection * dy }) < 12;
     });
   }
 
   let reference = null;
   function add(type, points, name = '') {
+    if (type === 'line' || type === 'ray') {
+      const question = type === 'line' ? 'Đặt tên đường thẳng là gì? (Ví dụ: d, AB)' : 'Đặt tên tia là gì? (Ví dụ: Ox, AB)';
+      do {
+        name = window.prompt(question + '\n' + (name.length > 8 ? 'Tên quá dài. ' : '') +
+          'Tối đa 8 ký tự. Để trống hoặc bấm Hủy để bỏ qua.', name)?.trim() || '';
+      } while (name.length > 8);
+    }
     const shape = { type, points, name };
     if (!validDrawing(encodeDrawing([...shapes, shape]))) {
       message = 'Hình đã đạt giới hạn. Hãy hoàn tác hoặc xóa bớt nét vẽ.';
@@ -127,7 +146,7 @@ export function setupBoard(el) {
     }
     if ((mode === 'intersection' || mode === 'perpendicular') && (!reference || mode === 'intersection')) {
       const chosen = lineAt(raw);
-      if (!chosen || chosen === reference) { message = 'Hãy chọn một đường hoặc đoạn thẳng khác.'; paint(); return; }
+      if (!chosen || chosen === reference) { message = 'Hãy chọn đường thẳng, tia hoặc đoạn thẳng khác.'; paint(); return; }
       if (!reference) {
         reference = chosen;
         message = mode === 'intersection' ? 'Chọn đường thứ hai.' : 'Chọn điểm mà đường vuông góc đi qua.';
@@ -141,8 +160,7 @@ export function setupBoard(el) {
       const s = ((c.x - a.x) * uy - (c.y - a.y) * ux) / cross;
       const hit = { x: a.x + t * ux, y: a.y + t * uy };
       const visible = hit.x >= 0 && hit.y >= 0 && hit.x <= canvas.width && hit.y <= canvas.height;
-      if (!cross || !visible || (reference.type === 'segment' && (t < 0 || t > 1)) ||
-          (chosen.type === 'segment' && (s < 0 || s > 1))) {
+      if (!cross || !visible || !contains(reference.type, t) || !contains(chosen.type, s)) {
         message = 'Không có giao điểm trên lưới.'; reference = null; paint(); return;
       }
       add('point', [hit], el('draw-name').value.trim());

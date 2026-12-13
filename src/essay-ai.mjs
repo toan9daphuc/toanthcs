@@ -23,7 +23,8 @@ function describeDrawing(drawing) {
     let text;
     switch (type) {
       case 'point': text = 'Điểm ' + (name || '') + a; break;
-      case 'line': text = 'Đường thẳng qua ' + a + ' và ' + b; break;
+      case 'line': text = 'Đường thẳng ' + (name ? name + ' ' : '') + 'qua ' + a + ' và ' + b; break;
+      case 'ray': text = 'Tia ' + (name ? name + ' ' : '') + 'gốc ' + a + ' qua ' + b; break;
       case 'segment': text = 'Đoạn ' + a + ' đến ' + b; break;
       case 'circle': text = 'Đường tròn tâm ' + a + ' qua ' + b; break;
       case 'arc': text = 'Cung tâm ' + a + ' từ ' + b + ' theo chiều kim đồng hồ đến tia qua ' + c; break;
