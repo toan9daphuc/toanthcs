@@ -1,5 +1,6 @@
 import { validDrawingSet } from '../public/drawings.mjs';
 import { lessonDraft, lessonInstructions, lessonSchema } from './lesson-source.mjs';
+import { maxFiles, maxTotal, maxText } from '../public/lesson-files.mjs';
 
 const maxUpload = 8 * 1024 * 1024;
 const partSize = 512 * 1024;
@@ -45,7 +46,8 @@ function encode(bytes) {
   return result;
 }
 
-async function requestBytes(request, fail) {
+async function requestBytes(request, fail, maximum = maxUpload) {
+  if (Number(request.headers.get('content-length')) > maximum) fail(413, 'Tổng dung lượng tài liệu vượt quá 8 MB.');
   if (!request.body) fail(400, 'Chưa có tệp tài liệu.');
   const reader = request.body.getReader();
   const chunks = [];
@@ -54,7 +56,7 @@ async function requestBytes(request, fail) {
     const { done, value } = await reader.read();
     if (done) break;
     length += value.length;
-    if (length > maxUpload) {
+    if (length > maximum) {
       await reader.cancel();
       fail(413, 'Tệp tài liệu vượt quá 8 MB.');
     }
@@ -67,6 +69,38 @@ async function requestBytes(request, fail) {
     offset += chunk.length;
   }
   return bytes;
+}
+
+function sourcePart(bytes, mime, lesson, fail, prefix = '') {
+  if (lesson && mime === 'text/plain') {
+    if (bytes.length > maxText) fail(413, prefix + 'Tệp TXT tối đa 100 KB.');
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim(); } catch {}
+    if (!text || text.includes('\0')) fail(415, prefix + 'Hãy chọn tệp văn bản UTF-8 có nội dung.');
+    return { text };
+  }
+  if (!Object.hasOwn(signatures, mime) || !signatures[mime].every((byte, index) => bytes[index] === byte)) {
+    fail(415, prefix + 'Nội dung tệp không đúng định dạng được hỗ trợ.');
+  }
+  return { inlineData: { mimeType: mime, data: encode(bytes) } };
+}
+
+async function lessonParts(request, fail) {
+  // Bound the request before parsing multipart headers, then check the actual file total.
+  const bytes = await requestBytes(request, fail, maxTotal + 16384);
+  const body = new Response(bytes, { headers: { 'Content-Type': request.headers.get('content-type') } });
+  const form = await body.formData().catch(() => null);
+  const files = form?.getAll('file');
+  if (!files?.length || files.length > maxFiles || files.some(file => typeof file === 'string' || !file.size)) {
+    fail(400, 'Hãy chọn từ 1 đến 10 tệp có nội dung.');
+  }
+  if (files.reduce((sum, file) => sum + file.size, 0) > maxTotal) fail(413, 'Tổng dung lượng tài liệu vượt quá 8 MB.');
+  const parts = [];
+  for (const [index, file] of files.entries()) {
+    const prefix = 'Tệp ' + (index + 1) + ': ';
+    parts.push({ text: prefix }, sourcePart(new Uint8Array(await file.arrayBuffer()), file.type, true, fail, prefix));
+  }
+  return parts;
 }
 
 export function documentRoutes({ json, fail, field, limit }) {
@@ -110,22 +144,15 @@ export function documentRoutes({ json, fail, field, limit }) {
     if (request.headers.get('origin') !== new URL(request.url).origin) fail(403, 'Yêu cầu phải gửi từ trang này.');
     const { searchParams } = new URL(request.url);
     const mime = request.headers.get('content-type')?.split(';')[0];
-    const plain = lesson && mime === 'text/plain';
-    if (!plain && !Object.hasOwn(signatures, mime)) fail(415, 'Định dạng tài liệu không được hỗ trợ.');
     const filename = lesson ? null : field({ filename: searchParams.get('filename') }, 'filename', 1, 200);
     const kind = searchParams.get('kind');
     const count = Number(searchParams.get('count'));
     if (!lesson && (!['exam', 'outline'].includes(kind) || !Number.isInteger(count) || count < 1 || count > questionLimit)) {
       fail(400, 'Hãy chọn loại tài liệu và số câu từ 1 đến 30.');
     }
-    if (Number(request.headers.get('content-length')) > maxUpload) fail(413, 'Tệp tài liệu vượt quá 8 MB.');
-    const bytes = await requestBytes(request, fail);
-    let source;
-    if (plain) {
-      if (bytes.length > 100000) fail(413, 'Tệp TXT tối đa 100 KB.');
-      try { source = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim(); } catch {}
-      if (!source || source.includes('\0')) fail(415, 'Hãy chọn tệp văn bản UTF-8 có nội dung.');
-    } else if (!signatures[mime].every((byte, index) => bytes[index] === byte)) fail(415, 'Nội dung tệp không đúng định dạng đã chọn.');
+    const multipart = lesson && mime === 'multipart/form-data';
+    const bytes = multipart ? null : await requestBytes(request, fail);
+    const parts = multipart ? await lessonParts(request, fail) : [sourcePart(bytes, mime, lesson, fail)];
     await limit(db, 'document:' + teacher, 6, 3600);
     await limit(db, 'document:global', 60, 3600);
 
@@ -142,7 +169,7 @@ export function documentRoutes({ json, fail, field, limit }) {
       'Ghi số trang (bắt đầu từ 1), độ khó 1–3, tiêu đề và thời lượng (45 nếu không có). Nếu hình cần đối chiếu thì ghi rõ trong note.'
     ].join('\n');
     const payload = JSON.stringify({
-      contents: [{ parts: [{ text: instructions }, source ? { text: source } : { inlineData: { mimeType: mime, data: encode(bytes) } }] }],
+      contents: [{ parts: [{ text: instructions }, ...parts] }],
       generationConfig: { maxOutputTokens: 18000, responseMimeType: 'application/json', responseJsonSchema: lesson ? lessonSchema : schema }
     });
     const deadline = Date.now() + 110000;

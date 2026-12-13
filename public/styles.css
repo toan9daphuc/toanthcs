@@ -147,6 +147,12 @@ select {
 #lesson-upload div, #lessons-panel .admin-grid > div { min-width: 0; }
 #lesson-upload summary { cursor: pointer; color: var(--blue); font-weight: 650; margin-top: 10px; }
 #lesson-upload button, #lesson-preview .actions { margin-top: 12px; }
+#lesson-sources { border: 0; margin: 0; padding: 0; min-width: 0; }
+#lesson-sources ol { padding: 0; margin: 8px 0; }
+#lesson-sources li { display: flex; gap: 5px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); }
+#lesson-sources span { flex: 1; overflow-wrap: anywhere; }
+#lesson-sources button { margin: 0; padding: 6px 10px; cursor: pointer; }
+#lesson-sources button:disabled { cursor: default; opacity: .4; }
 #publish-lesson:disabled { cursor: default; }
 .exam-review { margin-block: 10px; overflow-wrap: anywhere; }
 .exam-review > summary { cursor: pointer; font-weight: 650; color: #1d3c78; }

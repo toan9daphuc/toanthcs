@@ -40,14 +40,15 @@
 <section id="lessons-panel" class="panel workspace-panel" data-workspace-panel><h2>Bài giảng</h2>
 <form id="lesson-upload">
 <div><h3>Soạn bài từ tài liệu</h3>
-<p class="muted">Gemini đọc tệp và tạo một bản nháp riêng. Học sinh chỉ thấy bài sau khi thầy cô xem, duyệt và công bố.</p>
+<p class="muted">Gemini tổng hợp các tệp theo thứ tự trong danh sách thành một bản nháp. Học sinh chỉ thấy bài sau khi thầy cô xem, duyệt và công bố.</p>
 <details><summary>Khung tham khảo theo Phụ lục IV Công văn 5512/BGDĐT-GDTrH</summary>
 <p>Thông tin bài học gồm tên bài, môn, lớp và số tiết nếu có trong nguồn.</p>
 <ol><li>Mục tiêu về kiến thức, năng lực và phẩm chất.</li><li>Thiết bị dạy học và học liệu.</li>
 <li>Tiến trình gồm khởi động, hình thành kiến thức, luyện tập và vận dụng. Mỗi hoạt động nêu mục tiêu, nội dung, sản phẩm và cách tổ chức.</li></ol>
 <p>Có thể điều chỉnh theo bài học, bổ sung ví dụ có lời giải và phần ghi nhớ.</p></details></div>
-<div><label>Tài liệu nguồn<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt" required></label>
-<p class="muted">PDF, JPG, PNG tối đa 8 MB hoặc TXT UTF-8 tối đa 100 KB. Chỉ gửi tài liệu được phép chia sẻ với Gemini.</p>
+<div><fieldset id="lesson-sources"><label>Chọn hoặc thêm tài liệu nguồn<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt" multiple></label>
+<p class="muted">Chọn cùng lúc hoặc thêm từng đợt, tối đa 10 tệp, tổng cộng 8 MB. Hỗ trợ PDF, JPG, PNG và TXT UTF-8 (100 KB mỗi tệp TXT). Chỉ gửi tài liệu được phép chia sẻ với Gemini.</p>
+<ol data-files></ol><output aria-live="polite"></output></fieldset>
 <button type="submit" class="primary">Tạo bản nháp từ tài liệu</button></div>
 </form>
 <div class="admin-grid">

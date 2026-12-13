@@ -1,4 +1,5 @@
 import { setupDocuments } from './documents.mjs';
+import { setupLessonFiles } from './lesson-files.mjs';
 import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
@@ -13,7 +14,7 @@ let session = null;
 let lessonDrawings = {};
 
 async function api(path, data, timeout) {
-  const options = data === undefined ? {} : {
+  const options = data === undefined ? {} : data instanceof FormData ? { method: 'POST', body: data } : {
     method: 'POST', headers: { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
     body: data instanceof Blob ? data : JSON.stringify(data)
   };
@@ -449,17 +450,15 @@ if (role === 'teacher') {
     return { ...data, drawings: drawingsForContent(), revision: data.revision === '' ? null : Number(data.revision) };
   }
   const unchanged = data => JSON.stringify(data) === JSON.stringify(lessonData());
-  onSubmit('lesson-upload', async ({ file }, upload) => {
-    const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
-    const mime = formats[file.name.split('.').pop().toLowerCase()];
-    if (!mime || !file.size || file.size > (mime === 'text/plain' ? 100000 : 8 * 1024 * 1024)) {
-      throw new Error('Chọn PDF, JPG, PNG tối đa 8 MB hoặc TXT tối đa 100 KB có nội dung.');
-    }
+  const lessonFiles = setupLessonFiles(el('lesson-upload'), status);
+  onSubmit('lesson-upload', async (_, upload) => {
+    const body = lessonFiles();
     const before = lessonData();
     const current = session;
     const empty = !before.id && !before.title && !before.topic && !before.content && !before.label && !before.volume && !before.position;
     status('Gemini đang đọc tài liệu và soạn bài. Bản nháp sẽ được lưu riêng trong danh sách bài giảng.', 'progress');
-    const draft = await api('teacher/lessons/generate', file.slice(0, file.size, mime));
+    el('lesson-sources').disabled = true;
+    const draft = await api('teacher/lessons/generate', body).finally(() => { el('lesson-sources').disabled = false; });
     if (session !== current) return;
     upload.reset();
     el('manage-lesson-search').value = '';

@@ -32,23 +32,39 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   const origin = 'https://example.test';
   const call = (token, path, data) => worker.fetch(new Request(origin + '/api/' + path, {
     method: data === undefined ? 'GET' : 'POST',
-    headers: { cookie: 'toan7_session=' + token, origin, 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' },
-    body: typeof data === 'string' ? data : JSON.stringify(data)
+    headers: { cookie: 'toan7_session=' + token, origin, ...(data instanceof FormData ? {} :
+      { 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' }) },
+    body: typeof data === 'string' || data instanceof FormData ? data : JSON.stringify(data)
   }), { DB: db, GEMINI_API_KEY: 'test' });
   const source = 'Hai góc đối đỉnh bằng nhau.';
   const activity = { goal: 'Nhận biết', task: 'Tìm góc đối đỉnh', product: 'Hình vẽ', steps: 'Vẽ hai đường thẳng.' };
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', grade: 7, periods: 2, knowledge: source, skills: 'Đo góc', qualities: 'Cẩn thận',
     materials: 'Thước', start: activity, discover: activity, practice: activity, apply: activity,
     example: 'Góc bằng $65^\\circ$.', summary: source };
+  const calls = [];
   t.mock.method(globalThis, 'fetch', async (_, { body }) => {
-    assert.equal(JSON.parse(body).contents[0].parts[1].text, source);
+    calls.push(JSON.parse(body).contents[0].parts.slice(1));
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }] });
   });
   const route = 'teacher/lessons';
   assert.equal((await call(student, route + '/generate', source)).status, 403);
   assert.equal((await call(teacher, route + '/generate', ' ')).status, 415);
-  const generated = await call(teacher, route + '/generate', source);
+  const files = (...sources) => {
+    const body = new FormData();
+    for (const file of sources) body.append('file', file, 'source');
+    return body;
+  };
+  const txt = new Blob([source], { type: 'text/plain' });
+  const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+  const invalid = new Blob(['abc'], { type: 'image/png' });
+  assert.equal((await call(teacher, route + '/generate', files(txt, invalid))).status, 415);
+  assert.equal((await call(teacher, route + '/generate', files(...Array(11).fill(txt)))).status, 400);
+  assert.equal((await call(teacher, route + '/generate', files(txt, new Blob([new Uint8Array(100001)], { type: 'text/plain' })))).status, 413);
+  assert.equal(calls.length, 0);
+  const generated = await call(teacher, route + '/generate', files(txt, pdf));
   assert.equal(generated.status, 201);
+  assert.deepEqual(calls, [[{ text: 'Tệp 1: ' }, { text: source }, { text: 'Tệp 2: ' },
+    { inlineData: { mimeType: 'application/pdf', data: btoa('%PDF-1.7') } }]]);
   const draft = await generated.json();
   assert.deepEqual(splitLesson(draft.content).map(([heading]) => heading), [
     'Thông tin bài học', 'Mục tiêu', 'Thiết bị và học liệu', 'Khởi động', 'Hình thành kiến thức', 'Ví dụ có lời giải', 'Luyện tập', 'Vận dụng', 'Ghi nhớ'
@@ -69,5 +85,6 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal((await call(teacher, route, publish)).status, 409);
   result.practice = null;
   assert.equal((await call(teacher, route + '/generate', source)).status, 502);
+  assert.deepEqual(calls[1], [{ text: source }]);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM lessons WHERE teacher_id = 't'").get().n, 1);
 });
