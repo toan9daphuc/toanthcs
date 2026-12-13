@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import worker from '../src/worker.mjs';
+import { splitLesson } from '../public/lesson-sections.mjs';
+
+test('Source lessons stay private until the teacher approves the reviewed version', async t => {
+  const sql = new DatabaseSync(':memory:');
+  t.after(() => sql.close());
+  for (const file of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
+    sql.exec(readFileSync('migrations/' + file, 'utf8'));
+  }
+  sql.exec(`INSERT INTO teachers VALUES ('t','teacher','Teacher','','',1);
+    INSERT INTO students VALUES ('s','student','Student','7','','',1);`);
+  const teacher = 'a'.repeat(64), student = 'b'.repeat(64);
+  for (const [token, role] of [[teacher, 'teacher'], [student, 'student']]) {
+    sql.prepare('INSERT INTO sessions VALUES (?, ?, ?, 9999999999, ?)').run(
+      createHash('sha256').update(token).digest('hex'), role, role === 'student' ? 's' : null, role === 'teacher' ? 't' : null);
+  }
+  const db = {
+    withSession: () => db,
+    prepare(query) {
+      const statement = sql.prepare(query);
+      return { bind: (...args) => ({
+        first: () => statement.get(...args), all: () => ({ results: statement.all(...args) }),
+        run: () => ({ meta: statement.run(...args) })
+      }) };
+    }
+  };
+  const origin = 'https://example.test';
+  const call = (token, path, data) => worker.fetch(new Request(origin + '/api/' + path, {
+    method: data === undefined ? 'GET' : 'POST',
+    headers: { cookie: 'toan7_session=' + token, origin, 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' },
+    body: typeof data === 'string' ? data : JSON.stringify(data)
+  }), { DB: db, GEMINI_API_KEY: 'test' });
+  const source = 'Hai góc đối đỉnh bằng nhau.';
+  const activity = { goal: 'Nhận biết', task: 'Tìm góc đối đỉnh', product: 'Hình vẽ', steps: 'Vẽ hai đường thẳng.' };
+  const result = { title: 'Góc đối đỉnh', topic: 'Hình học', grade: 7, periods: 2, knowledge: source, skills: 'Đo góc', qualities: 'Cẩn thận',
+    materials: 'Thước', start: activity, discover: activity, practice: activity, apply: activity,
+    example: 'Góc bằng $65^\\circ$.', summary: source };
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    assert.equal(JSON.parse(body).contents[0].parts[1].text, source);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }] });
+  });
+  const route = 'teacher/lessons';
+  assert.equal((await call(student, route + '/generate', source)).status, 403);
+  assert.equal((await call(teacher, route + '/generate', ' ')).status, 415);
+  const generated = await call(teacher, route + '/generate', source);
+  assert.equal(generated.status, 201);
+  const draft = await generated.json();
+  assert.deepEqual(splitLesson(draft.content).map(([heading]) => heading), [
+    'Thông tin bài học', 'Mục tiêu', 'Thiết bị và học liệu', 'Khởi động', 'Hình thành kiến thức', 'Ví dụ có lời giải', 'Luyện tập', 'Vận dụng', 'Ghi nhớ'
+  ]);
+  const visible = async () => (await (await call(student, 'lessons')).json()).some(item => item.id === draft.id);
+  assert.equal(await visible(), false);
+  assert.equal((await call(student, 'lessons/' + draft.id)).status, 404);
+  const { review, formatted } = await (await call(teacher, route + '/preview', draft)).json();
+  assert.match(formatted[result.example], /<math>/);
+  const publish = { ...draft, published: true, review };
+  assert.equal((await call(teacher, route, publish)).status, 409);
+  publish.approved = true;
+  assert.equal((await call(teacher, route, { ...publish, content: 'Changed' })).status, 409);
+  assert.equal(await visible(), false);
+  assert.equal((await call(teacher, route, publish)).status, 200);
+  assert.equal(await visible(), true);
+  assert.equal((await (await call(student, 'lessons/' + draft.id)).json()).content, draft.content);
+  assert.equal((await call(teacher, route, publish)).status, 409);
+  result.practice = null;
+  assert.equal((await call(teacher, route + '/generate', source)).status, 502);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM lessons WHERE teacher_id = 't'").get().n, 1);
+});

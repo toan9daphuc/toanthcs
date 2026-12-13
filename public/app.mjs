@@ -3,7 +3,7 @@ import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
 import { showDrawing, validDrawingSet } from './drawings.mjs';
-import { lessonSections, splitLesson } from './lesson-sections.mjs';
+import { lessonSections, lessonTemplateBlock, splitLesson } from './lesson-sections.mjs';
 
 const el = (id) => document.getElementById(id);
 const role = document.body.dataset.role;
@@ -129,6 +129,7 @@ function show(value) {
       el('manage-lessons').replaceChildren();
       el('manage-lesson-search').value = '';
       el('teacher-name').textContent = '';
+      el('lesson-upload').reset();
       editLesson();
     }
   }
@@ -286,7 +287,11 @@ function renderManagedLessons() {
   const result = lessons.filter(lesson => searchText(lesson.title + ' ' + lesson.topic).includes(query));
   el('manage-lessons').replaceChildren(...result.map(lesson => {
     const controls = node('div', '', 'actions record-actions');
-    controls.append(button('Sửa', () => { editLesson(lesson, true); saveLessonDraft(); }));
+    controls.append(button(lesson.published ? 'Sửa' : 'Mở và duyệt', () => {
+      editLesson(lesson, true);
+      saveLessonDraft();
+      if (!lesson.published) el('preview-lesson').click();
+    }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
     if (lesson.teacher_id || lesson.id.startsWith('kntt7-bai-')) controls.append(deleteButton('lessons', lesson.id, 'bài giảng', async () => {
       if (el('lesson-form').elements.id.value === lesson.id) {
@@ -307,7 +312,8 @@ function editLesson(lesson, focus = false) {
   form.elements.revision.value = lesson?.id ? lesson.revision ?? '' : '';
   el('shared-lesson-notice').hidden = !lesson?.id || Boolean(lesson.teacher_id);
   for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
-  form.elements.published.checked = Boolean(lesson?.published);
+  el('lesson-editor-title').textContent = lesson?.published ? 'Chỉnh sửa bài đã công bố' : lesson?.id ? 'Bản nháp' : 'Soạn bài mới';
+  el('save-lesson').textContent = lesson?.published ? 'Ẩn bài và lưu nháp' : 'Lưu nháp';
   lessonDrawings = { ...lesson?.drawings };
   updateLessonDrawing();
   el('new-lesson').hidden = false;
@@ -322,7 +328,6 @@ function saveLessonDraft() {
   const form = el('lesson-form');
   const data = Object.fromEntries(new FormData(form));
   data.drawings = lessonDrawings;
-  data.published = form.elements.published.checked;
   try { sessionStorage.setItem(lessonDraftKey(), JSON.stringify(data)); } catch {}
 }
 function clearLessonDraft() {
@@ -335,7 +340,7 @@ function restoreLessonDraft() {
   if (!data) return;
   const source = lessons.find(lesson => lesson.id === data.id);
   if (data.id && !source) return;
-  editLesson({ ...data, teacher_id: source?.teacher_id });
+  editLesson({ ...data, teacher_id: source?.teacher_id, published: source?.published });
 }
 const board = role === 'admin' ? null : setupBoard(el);
 const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board,
@@ -382,10 +387,10 @@ if (role === 'teacher') {
   updateLessonDrawing();
   select.onchange = updateLessonDrawing;
   form.addEventListener('input', () => { el('lesson-preview').hidden = true; saveLessonDraft(); });
-  function addSections(headings) {
+  function addSections(headings, template = false) {
     const existing = new Set(splitLesson(content.value).map(([heading]) => heading));
     const additions = headings.filter(heading => !existing.has(heading));
-    const updated = [content.value.trimEnd(), ...additions].filter(Boolean).join('\n\n');
+    const updated = [content.value.trimEnd(), ...(template ? additions.map(lessonTemplateBlock) : additions)].filter(Boolean).join('\n\n');
     if (updated.length + (additions.length ? 1 : 0) > content.maxLength) return false;
     content.value = updated + (additions.length ? '\n' : '');
     return true;
@@ -401,7 +406,7 @@ if (role === 'teacher') {
     content.dispatchEvent(new Event('input', { bubbles: true }));
   };
   el('lesson-template').onclick = () => {
-    if (!addSections(Object.keys(lessonSections))) return status('Nội dung đã đạt giới hạn.', 'error');
+    if (!addSections(Object.keys(lessonSections), true)) return status('Nội dung đã đạt giới hạn.', 'error');
     content.focus();
     content.dispatchEvent(new Event('input', { bubbles: true }));
   };
@@ -434,27 +439,80 @@ if (role === 'teacher') {
     return Object.fromEntries(Object.entries(lessonDrawings).filter(([heading]) => headings.has(heading)));
   }
   el('manage-lesson-search').addEventListener('input', renderManagedLessons);
-  el('preview-lesson').onclick = queued(el('preview-lesson'), async () => {
-    if (!form.reportValidity()) return;
-    const source = content.value;
-    const title = form.elements.title.value;
+  const approval = el('approve-lesson');
+  const publish = el('publish-lesson');
+  const preview = el('lesson-preview');
+  let reviewed = null;
+  let saving = false;
+  function lessonData() {
+    const data = Object.fromEntries(new FormData(form));
+    return { ...data, drawings: drawingsForContent(), revision: data.revision === '' ? null : Number(data.revision) };
+  }
+  const unchanged = data => JSON.stringify(data) === JSON.stringify(lessonData());
+  onSubmit('lesson-upload', async ({ file }, upload) => {
+    const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
+    const mime = formats[file.name.split('.').pop().toLowerCase()];
+    if (!mime || !file.size || file.size > (mime === 'text/plain' ? 100000 : 8 * 1024 * 1024)) {
+      throw new Error('Chọn PDF, JPG, PNG tối đa 8 MB hoặc TXT tối đa 100 KB có nội dung.');
+    }
+    const before = lessonData();
     const current = session;
-    const figures = lessonDrawings;
-    const { formatted } = await api('teacher/lessons/preview', { content: source });
-    if (session !== current || content.value !== source || lessonDrawings !== figures || title !== form.elements.title.value) return;
-    el('preview-title').textContent = title;
-    renderLessonContent(el('preview-content'), source, drawingsForContent(), formatted);
-    el('lesson-preview').hidden = false;
-    el('lesson-preview').scrollIntoView({ block: 'nearest' });
-  });
-  onSubmit('lesson-form', async (data, form) => {
-    await api('teacher/lessons', { ...data, drawings: drawingsForContent(),
-      revision: data.revision === '' ? null : Number(data.revision), published: form.elements.published.checked });
-    clearLessonDraft();
-    editLesson();
+    const empty = !before.id && !before.title && !before.topic && !before.content && !before.label && !before.volume && !before.position;
+    status('Gemini đang đọc tài liệu và soạn bài. Bản nháp sẽ được lưu riêng trong danh sách bài giảng.', 'progress');
+    const draft = await api('teacher/lessons/generate', file.slice(0, file.size, mime));
+    if (session !== current) return;
+    upload.reset();
+    el('manage-lesson-search').value = '';
     await loadManagedLessons();
-    status('Đã lưu bài học.');
+    if (session !== current) return;
+    if (!empty || !unchanged(before)) {
+      status('Đã lưu bản nháp “' + draft.title + '”. Chọn Mở và duyệt trong danh sách khi hoàn tất bài đang soạn.');
+      return;
+    }
+    editLesson(draft, true);
+    saveLessonDraft();
+    status('Đã lưu bản nháp. Hãy đối chiếu tài liệu nguồn, chỉnh sửa rồi chọn Xem trước và duyệt.');
   });
+  approval.onchange = () => { publish.disabled = !approval.checked || saving; };
+  el('revise-lesson').onclick = () => { preview.hidden = true; content.focus(); };
+  el('preview-lesson').onclick = queued(el('preview-lesson'), async () => {
+    if (saving || !form.reportValidity()) return;
+    const data = lessonData();
+    const current = session;
+    preview.hidden = true;
+    const { formatted, review } = await api('teacher/lessons/preview', data);
+    if (session !== current || !unchanged(data)) return;
+    reviewed = { data, review };
+    approval.checked = false;
+    publish.disabled = true;
+    el('preview-title').textContent = data.title.trim();
+    renderLessonContent(el('preview-content'), data.content.trim(), data.drawings, formatted);
+    preview.hidden = false;
+    preview.scrollIntoView({ block: 'start' });
+  });
+  async function saveLesson(published) {
+    if (saving || !form.reportValidity()) return;
+    const data = lessonData();
+    if (published && (preview.hidden || !approval.checked || !reviewed || !unchanged(reviewed.data))) {
+      throw new Error('Hãy xem trước và duyệt lại sau khi chỉnh sửa.');
+    }
+    if (!published && lessons.some(item => item.id === data.id && item.published) &&
+        !window.confirm('Lưu nháp sẽ ẩn bài này khỏi trang học sinh. Tiếp tục?')) return;
+    const current = session;
+    saving = true;
+    try {
+      await api('teacher/lessons', { ...data, published, ...(published ? { approved: true, review: reviewed.review } : {}) });
+      if (session !== current) return;
+      if (unchanged(data)) {
+        clearLessonDraft();
+        editLesson();
+      }
+      await loadManagedLessons();
+      if (session === current) status(published ? 'Đã công bố bài giảng cho học sinh.' : 'Đã lưu bản nháp.');
+    } finally { saving = false; }
+  }
+  onSubmit('lesson-form', () => saveLesson(false));
+  publish.onclick = queued(publish, () => saveLesson(true), approval.onchange);
   el('new-lesson').addEventListener('click', () => { clearLessonDraft(); editLesson(null, true); });
 } else if (role === 'student') {
   el('lesson-search').addEventListener('input', renderCatalog);

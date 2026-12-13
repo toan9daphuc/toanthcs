@@ -143,6 +143,11 @@ select {
 .geometry-figure { display: block; width: min(100%, 320px); height: auto; border: 1px solid var(--border); margin-block: 8px; }
 .question-picker .geometry-figure { width: min(100%, 200px); }
 .lesson-writing-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+#lesson-upload { margin-bottom: 24px; background: #f4f7fe; padding: 18px; border: 1px solid var(--border); border-radius: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+#lesson-upload div, #lessons-panel .admin-grid > div { min-width: 0; }
+#lesson-upload summary { cursor: pointer; color: var(--blue); font-weight: 650; margin-top: 10px; }
+#lesson-upload button, #lesson-preview .actions { margin-top: 12px; }
+#publish-lesson:disabled { cursor: default; }
 .exam-review { margin-block: 10px; overflow-wrap: anywhere; }
 .exam-review > summary { cursor: pointer; font-weight: 650; color: #1d3c78; }
 .review-question, .review-note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }

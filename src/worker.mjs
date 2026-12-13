@@ -233,7 +233,7 @@ async function oversight(db, path, method, data) {
   if (!result.meta.changes) fail(404, 'Nội dung đã ẩn hoặc không còn tồn tại.');
   return json({ ok: true });
 }
-async function content(db, path, method, data, teacher = null) {
+async function content(db, path, method, data, teacher = null, reviewKey = null) {
   if (path === '/api/admin/lessons/delete' && method === 'POST') {
     const result = await db.prepare(`UPDATE lessons SET deleted_at = unixepoch(), published = 0, revision = revision + 1
       WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR
@@ -246,10 +246,8 @@ async function content(db, path, method, data, teacher = null) {
     const {results} = await db.prepare('SELECT * FROM lessons WHERE deleted_at IS NULL AND (? IS NULL OR teacher_id IS NULL OR teacher_id = ?) ORDER BY position IS NULL, position, rowid').bind(teacher, teacher).all();
     return json(results.map(lesson => ({ ...lesson, drawings: JSON.parse(lesson.drawings) })));
   }
-  if (path === '/api/admin/lessons/preview' && method === 'POST' && teacher) {
-    return json({ formatted: lessonMarkup(field(data, 'content', 1, 18000)) });
-  }
-  if (path === '/api/admin/lessons' && method === 'POST') {
+  const preview = teacher && path === '/api/admin/lessons/preview';
+  if ((preview || path === '/api/admin/lessons') && method === 'POST') {
     const title = field(data, 'title', 1, 150);
     const topic = field(data, 'topic', 1, 100);
     const content = field(data, 'content', 1, 18000);
@@ -257,7 +255,7 @@ async function content(db, path, method, data, teacher = null) {
       fail(400, 'Hình minh họa không hợp lệ hoặc bài đã vượt quá dung lượng hình.');
     }
     const drawings = data.drawings === undefined ? null : JSON.stringify(data.drawings);
-    if (typeof data.published !== 'boolean') fail(400, 'Trạng thái bài học không hợp lệ.');
+    if (!preview && typeof data.published !== 'boolean') fail(400, 'Trạng thái bài học không hợp lệ.');
     const hasMetadata = ['volume', 'position', 'label'].some(key => Object.hasOwn(data, key));
     const volume = data.volume === '' || data.volume === undefined ? null : Number(data.volume);
     const position = data.position === '' || data.position === undefined ? null : Number(data.position);
@@ -266,6 +264,14 @@ async function content(db, path, method, data, teacher = null) {
       fail(400, 'Tập sách hoặc thứ tự không hợp lệ.');
     }
     const label = field(data, 'label', 0, 60) || null;
+    if (teacher && (preview || data.published)) {
+      const review = await digest(JSON.stringify([reviewKey, teacher, data.id, data.revision, title, topic,
+        content, drawings, volume, position, label]));
+      if (preview) return json({ formatted: lessonMarkup(content), review });
+      if (!drawings || data.approved !== true || data.review !== review) {
+        fail(409, 'Hãy xem trước và duyệt đúng phiên bản bài giảng trước khi công bố.');
+      }
+    }
     const values = [title, topic, content, Number(data.published)];
     if (data.id) {
       const id = field(data, 'id', 1, 64);
@@ -331,7 +337,7 @@ async function api(request, env, path, ctx) {
     await syncExam(env.DB, await body(request, true), field, fail);
     return json({ ok: true });
   }
-  const binaryUpload = path === '/api/teacher/documents/generate';
+  const binaryUpload = path === '/api/teacher/documents/generate' || path === '/api/teacher/lessons/generate';
   const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
   const data = method === 'POST' && !binaryUpload ? await body(request, false, expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
@@ -369,12 +375,12 @@ async function api(request, env, path, ctx) {
   }
   if (path.startsWith('/api/teacher/')) {
     if (session.role !== 'teacher') fail(403, 'Chức năng dành cho giáo viên.');
-    if (path === '/api/teacher/documents' || path.startsWith('/api/teacher/documents/')) {
+    if (binaryUpload || path === '/api/teacher/documents' || path.startsWith('/api/teacher/documents/')) {
       return documents(request, env, db, path, method, data, session.teacher_id);
     }
     const route = path.replace('/api/teacher/', '/api/admin/');
     return await assessment.manage(db, route, method, data, session.teacher_id) ??
-      content(db, route, method, data, session.teacher_id);
+      content(db, route, method, data, session.teacher_id, await sessionHash(request));
   }
   if (session.role !== 'student') fail(403, 'Chức năng dành cho học sinh.');
   if (path === '/api/lessons' && method === 'GET') {
