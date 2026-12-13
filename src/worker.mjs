@@ -384,9 +384,12 @@ async function api(request, env, path, ctx) {
   }
   if (session.role !== 'student') fail(403, 'Chức năng dành cho học sinh.');
   if (path === '/api/lessons' && method === 'GET') {
-    const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, l.content, l.volume, l.position, l.label, p.completed_at
+    const catalog = new URL(request.url).searchParams.get('catalog') === '1';
+    const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, ${catalog ? '' : 'l.content,'}
+      l.volume, l.position, l.label, l.revision, l.teacher_id IS NOT NULL AS teacher_lesson, p.completed_at
       FROM lessons l LEFT JOIN progress p ON p.lesson_id = l.id AND p.student_id = ?
-      WHERE l.published = 1 ORDER BY l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
+      WHERE l.published = 1 AND l.deleted_at IS NULL
+      ORDER BY teacher_lesson DESC, l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
     return json(results);
   }
   const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})$/);

@@ -151,19 +151,19 @@ async function openWorkspace(value) {
     await loadLessons();
   }
 }
-async function loadLessons() {
-  const result = await api('lessons');
-  if (!session) return;
+let catalogRequest = 0;
+async function loadLessons(background = false) {
+  const current = session;
+  const request = ++catalogRequest;
+  const result = await api('lessons?catalog=1');
+  if (session !== current || request !== catalogRequest || (background && el('catalog').hidden)) return;
+  if (background && JSON.stringify(lessons) === JSON.stringify(result)) return;
   lessons = result;
   el('progress').textContent = lessons.filter(lesson => lesson.completed_at).length + '/' + lessons.length + ' bài đã hoàn thành';
   renderCatalog();
-  const current = lessons.find(lesson => lesson.id === selected?.id);
-  if (current) {
-    selected = { ...current, ...(selected.content === current.content ? { formatted: selected.formatted, drawings: selected.drawings } : {}) };
-    renderLesson();
-  } else {
-    selected = null;
-    el('lesson-detail').hidden = true;
+  if (!el('lesson-detail').hidden && selected) {
+    const entry = lessons.find(lesson => lesson.id === selected.id);
+    if (entry) el('complete').hidden = Boolean(entry.completed_at);
   }
 }
 function renderCatalog() {
@@ -173,7 +173,8 @@ function renderCatalog() {
     searchText([lesson.label, lesson.title, lesson.topic].join(' ')).includes(term));
   const groups = new Map();
   for (const lesson of filtered) {
-    const heading = [lesson.volume && 'Tập ' + lesson.volume, lesson.topic].filter(Boolean).join(' · ');
+    const heading = lesson.teacher_lesson ? 'Bài giảng của giáo viên' :
+      [lesson.volume && 'Tập ' + lesson.volume, lesson.topic].filter(Boolean).join(' · ');
     if (!groups.has(heading)) groups.set(heading, []);
     groups.get(heading).push(lesson);
   }
@@ -185,7 +186,8 @@ function renderCatalog() {
     for (const lesson of entries) {
       const row = node('div', '', 'course-row');
       const info = node('div');
-      info.append(node('small', [lesson.label, lesson.completed_at && 'Đã hoàn thành'].filter(Boolean).join(' · ')),
+      info.append(node('small', [lesson.teacher_lesson && lesson.volume && 'Tập ' + lesson.volume,
+        lesson.teacher_lesson && lesson.topic, lesson.label, lesson.completed_at && 'Đã hoàn thành'].filter(Boolean).join(' · ')),
         node('strong', lesson.title));
       const open = button('Mở bài');
       open.setAttribute('aria-label', 'Mở ' + lesson.title);
@@ -198,17 +200,16 @@ function renderCatalog() {
   if (!filtered.length) el('lessons').append(node('p', 'Không tìm thấy bài học phù hợp.', 'muted'));
 }
 async function selectLesson(lesson) {
-  selected = lesson;
+  const current = session;
+  const detail = await api('lessons/' + encodeURIComponent(lesson.id));
+  if (session !== current || el('catalog').hidden) return;
+  selected = { ...lesson, ...detail };
   el('tutor').reset();
   el('answer').textContent = '';
   const exercise = classroom.lesson(lesson);
-  const details = api('lessons/' + encodeURIComponent(lesson.id));
   renderLesson();
   el('lesson-title').focus();
-  const [detail] = await Promise.all([details, exercise]);
-  if (selected !== lesson) return;
-  selected = { ...lesson, ...detail };
-  renderLesson();
+  await exercise;
 }
 function renderLesson() {
   el('lesson-title').textContent = selected.title;
@@ -344,7 +345,7 @@ function restoreLessonDraft() {
   editLesson({ ...data, teacher_id: source?.teacher_id, published: source?.published });
 }
 const board = role === 'admin' ? null : setupBoard(el);
-const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board,
+const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board, loadLessons,
   refreshDocuments: () => documents.load() };
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
@@ -514,6 +515,14 @@ if (role === 'teacher') {
   publish.onclick = queued(publish, () => saveLesson(true), approval.onchange);
   el('new-lesson').addEventListener('click', () => { clearLessonDraft(); editLesson(null, true); });
 } else if (role === 'student') {
+  function refreshCatalog() {
+    if (!session || document.hidden || el('catalog').hidden) return;
+    loadLessons(true).catch(error => {
+      if (error.status === 401 && session) show(null);
+    });
+  }
+  document.addEventListener('visibilitychange', refreshCatalog);
+  window.setInterval(refreshCatalog, 60000);
   el('lesson-search').addEventListener('input', renderCatalog);
   el('lesson-volume').addEventListener('change', renderCatalog);
   el('show-register').addEventListener('click', () => showRegistration(true));

@@ -81,8 +81,16 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal(await visible(), false);
   assert.equal((await call(teacher, route, publish)).status, 200);
   assert.equal(await visible(), true);
+  const catalog = await (await call(student, 'lessons?catalog=1')).json();
+  assert.equal(catalog[0].id, draft.id);
+  assert.equal(catalog[0].teacher_lesson, 1);
+  assert.equal(catalog[0].content, undefined);
+  assert.equal(catalog[0].teacher_id, undefined);
+  assert.equal(catalog.filter(entry => entry.id === draft.id).length, 1);
   assert.equal((await (await call(student, 'lessons/' + draft.id)).json()).content, draft.content);
   assert.equal((await call(teacher, route, publish)).status, 409);
+  assert.equal((await call(teacher, route, { ...draft, published: false, revision: 1 })).status, 200);
+  assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(entry => entry.id === draft.id), false);
   result.practice = null;
   assert.equal((await call(teacher, route + '/generate', source)).status, 502);
   assert.deepEqual(calls[1], [{ text: source }]);

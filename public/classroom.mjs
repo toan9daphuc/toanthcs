@@ -36,7 +36,7 @@ function examResult(result, teacher = false) {
     (result.ai_pending ? 'AI đang chấm tự luận' : 'Chờ chấm tự luận');
 }
 
-export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board }) {
+export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board, loadLessons }) {
   let generation = 0;
 
   if (document.body.dataset.role === 'teacher') {
@@ -800,10 +800,15 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
 
   for (const tab of document.querySelectorAll('[data-view]')) tab.onclick = queued(tab, async () => {
     switchView(tab.dataset.view);
+    if (view === 'catalog') await loadLessons(true);
     if (view === 'practice') await loadPractice();
     if (view === 'exams') await loadExams();
   });
-  el('back-lessons').onclick = () => { switchView('catalog'); el('lesson-search').focus(); };
+  el('back-lessons').onclick = queued(el('back-lessons'), async () => {
+    switchView('catalog');
+    el('lesson-search').focus();
+    await loadLessons(true);
+  });
   el('practice-topic').onchange = options;
   onSubmit('practice-form', async ({ topic, level }) => {
     const current = generation;
