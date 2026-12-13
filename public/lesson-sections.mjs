@@ -1,4 +1,8 @@
 export const lessonSections = {
+  'Kiến thức cần nhớ': 'Tóm tắt quy tắc, công thức, điều kiện áp dụng và lỗi thường gặp. Viết lời giảng bằng lời văn dễ nghe.',
+  'Ví dụ minh họa': 'Trình bày đề bài và từng bước giải. Lời giảng giải thích cách nhận dạng bài và lý do chọn phương pháp.',
+  'Luyện tập': 'Chia bài tập theo ba mức độ. Học sinh có thể mở phần hướng dẫn sau khi tự làm.',
+  'Bài tập về nhà': 'Giao bài tự luyện từ cơ bản đến nâng cao. Nêu rõ học sinh cần trình bày những gì.',
   'Thông tin bài học': 'Ghi môn học, lớp và thời lượng thực hiện theo số tiết.',
   'Mục tiêu': 'Nêu yêu cầu cần đạt về kiến thức, năng lực và phẩm chất.',
   'Thiết bị và học liệu': 'Liệt kê dụng cụ, tài liệu cần chuẩn bị và cách sử dụng.',
@@ -7,22 +11,36 @@ export const lessonSections = {
   'Lời giảng': 'Viết lời giải thích để học sinh có thể nghe bằng nút Nghe lời giảng.',
   'Lý thuyết': 'Nêu định nghĩa, tính chất, công thức và điều kiện áp dụng.',
   'Ví dụ có lời giải': 'Cho ví dụ và trình bày lời giải theo từng bước.',
-  'Luyện tập': 'Thêm bài tập để học sinh tự làm sau khi xem ví dụ.',
   'Vận dụng': 'Đặt một bài toán thực tế hoặc yêu cầu giải thích cách làm.',
   'Ghi nhớ': 'Tóm tắt kiến thức và lỗi thường gặp.'
 };
 
-export const activityHeadings = ['Khởi động', 'Hình thành kiến thức', 'Luyện tập', 'Vận dụng'];
+const activityHeadings = ['Khởi động', 'Hình thành kiến thức', 'Luyện tập', 'Vận dụng'];
 export const splitLesson = content => content.split(/\r?\n(?:\r?\n)+/).map(block => block.split(/\r?\n/));
 
-export const templateHeadings = Object.keys(lessonSections).filter(title => title !== 'Lời giảng');
+export const narration = 'Lời giảng của giáo viên';
+export const practiceLevels = ['Nhận biết', 'Thông hiểu', 'Vận dụng'];
+export const solutions = 'Hướng dẫn và đáp án';
+const reviewFields = {
+  'Kiến thức cần nhớ': ['Kiến thức trọng tâm', narration],
+  'Ví dụ minh họa': ['Đề bài và lời giải', narration],
+  'Luyện tập': [...practiceLevels, solutions],
+  'Bài tập về nhà': ['Bài tập tự luyện']
+};
+export const templateHeadings = Object.keys(reviewFields);
 const objectives = ['Kiến thức', 'Năng lực', 'Phẩm chất'];
 const activityFields = ['Mục tiêu', 'Nội dung', 'Sản phẩm', 'Tổ chức thực hiện'];
-const fieldsFor = title => title === 'Mục tiêu' ? objectives : activityHeadings.includes(title) ? activityFields : [];
+function fieldsFor(title, lines) {
+  if (title === 'Mục tiêu') return objectives;
+  if (title === 'Luyện tập' && activityFields.some(key => lines[0] === '• ' + key)) return activityFields;
+  if (Object.hasOwn(reviewFields, title)) return reviewFields[title];
+  return activityHeadings.includes(title) ? activityFields : [];
+}
 const marker = (title, field) => title === 'Mục tiêu' ? '- ' + field + ':' : '• ' + field;
 
 export function lessonBlock(title, lines = []) {
-  const fields = fieldsFor(title);
+  const fields = fieldsFor(title, lines);
+  if (fields.length === 1) return { title, values: { [fields[0]]: lines.join('\n') } };
   const values = {};
   let current;
   for (const line of lines) {

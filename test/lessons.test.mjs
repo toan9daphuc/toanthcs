@@ -37,10 +37,12 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     body: typeof data === 'string' || data instanceof FormData ? data : JSON.stringify(data)
   }), { DB: db, GEMINI_API_KEY: 'test' });
   const source = 'Hai góc đối đỉnh bằng nhau.';
-  const activity = { goal: 'Nhận biết', task: 'Tìm góc đối đỉnh', product: 'Hình vẽ', steps: 'Vẽ hai đường thẳng.' };
-  const result = { title: 'Góc đối đỉnh', topic: 'Hình học', grade: 7, periods: 2, knowledge: source, skills: 'Đo góc', qualities: 'Cẩn thận',
-    materials: 'Thước', start: activity, discover: activity, practice: activity, apply: activity,
-    theory: 'Hai góc có các cạnh là các tia đối nhau.', example: 'Góc bằng $65^\\circ$.', summary: source };
+  const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', solution: 'Góc bằng $' + n + '^\\circ$.' });
+  const result = { title: 'Góc đối đỉnh', topic: 'Hình học', essentials: source,
+    conceptScript: 'Em hãy chú ý đến hai tia đối nhau.', exampleScript: 'Em hãy xác định đúng cặp góc.',
+    examples: [problem(65), problem(90)],
+    practice: { recognize: [1, 2, 3].map(problem), understand: [4, 5, 6].map(problem), apply: [7, 8, 9].map(problem) },
+    homework: [15, 25, 35, 45].map(n => problem(n).question) };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (_, { body }) => {
     calls.push(JSON.parse(body).contents[0].parts.slice(1));
@@ -67,18 +69,23 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     { inlineData: { mimeType: 'application/pdf', data: btoa('%PDF-1.7') } }]]);
   const draft = await generated.json();
   assert.deepEqual(splitLesson(draft.content).map(([heading]) => heading), [
-    'Thông tin bài học', 'Mục tiêu', 'Thiết bị và học liệu', 'Khởi động', 'Hình thành kiến thức', 'Lý thuyết', 'Ví dụ có lời giải', 'Luyện tập', 'Vận dụng', 'Ghi nhớ'
+    'Kiến thức cần nhớ', 'Ví dụ minh họa', 'Luyện tập', 'Bài tập về nhà'
   ]);
   const blocks = parseLesson(draft.content);
-  assert.equal(blocks[1].values['Kiến thức'], source);
-  assert.equal(blocks[4].values['Nội dung'], activity.task);
-  assert.equal(blocks[5].values['Nội dung'], result.theory);
+  assert.equal(blocks[0].values['Kiến thức trọng tâm'], source);
+  assert.equal(blocks[0].values['Lời giảng của giáo viên'], result.conceptScript);
+  assert.equal(blocks[1].values['Lời giảng của giáo viên'], result.exampleScript);
+  assert.equal(blocks[2].values['Nhận biết'].split('\n').length, 3);
+  assert.match(blocks[2].values['Thông hiểu'], /^Bài 4\./);
+  assert.match(blocks[2].values['Vận dụng'], /^Bài 7\./);
+  assert.equal(blocks[2].values['Hướng dẫn và đáp án'].split('\n').length, 9);
+  assert.equal(blocks[3].values['Bài tập tự luyện'].split('\n').length, 4);
   assert.equal(serializeLesson(blocks), draft.content);
   const visible = async () => (await (await call(student, 'lessons')).json()).some(item => item.id === draft.id);
   assert.equal(await visible(), false);
   assert.equal((await call(student, 'lessons/' + draft.id)).status, 404);
   const { review, formatted } = await (await call(teacher, route + '/preview', draft)).json();
-  assert.match(formatted[result.example], /<math>/);
+  assert.match(formatted[result.examples[0].solution], /<math>/);
   const publish = { ...draft, published: true, review };
   assert.equal((await call(teacher, route, publish)).status, 409);
   publish.approved = true;
@@ -96,7 +103,7 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal((await call(teacher, route, publish)).status, 409);
   assert.equal((await call(teacher, route, { ...draft, published: false, revision: 1 })).status, 200);
   assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(entry => entry.id === draft.id), false);
-  result.practice = null;
+  result.practice.apply.pop();
   assert.equal((await call(teacher, route + '/generate', source)).status, 502);
   assert.deepEqual(calls[1], [{ text: source }]);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM lessons WHERE teacher_id = 't'").get().n, 1);
@@ -116,6 +123,9 @@ test('Source lessons stay private until the teacher approves the reviewed versio
 });
 
 test('Editing individual sections preserves legacy content, custom headings and drawings', () => {
+  const legacy = 'Luyện tập\n• Mục tiêu\nĐo góc\n• Nội dung\nTìm góc đối đỉnh';
+  assert.equal(serializeLesson(parseLesson(legacy)), legacy);
+  assert.deepEqual(parseLesson('').map(block => block.title), ['Kiến thức cần nhớ', 'Ví dụ minh họa', 'Luyện tập', 'Bài tập về nhà']);
   const old = 'Đoạn mở đầu\n\nMục tiêu\n- Tính được tỉ số\n\nKhởi động\nTìm x.\n\nGhi nhớ\nQuy tắc';
   const blocks = parseLesson(old);
   assert.equal(serializeLesson(blocks), old);

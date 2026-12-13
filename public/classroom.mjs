@@ -1,5 +1,13 @@
 import { showDrawing, validDrawingSet } from './drawings.mjs';
 
+export function speakLesson(text, status) {
+  if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', 'error');
+  window.speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = 'vi-VN';
+  window.speechSynthesis.speak(speech);
+}
+
 const pointsFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const displayPoints = value => pointsFormat.format(value);
 
@@ -816,12 +824,8 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     if (current === generation) practice(el('practice-work'), questions, true);
   });
   el('listen').onclick = () => {
-    if (!window.speechSynthesis) return status('Trình duyệt này chưa hỗ trợ đọc lời giảng.', 'error');
-    window.speechSynthesis.cancel();
-    const script = el('lesson-content').querySelector('[data-narration]') || el('lesson-content');
-    const speech = new SpeechSynthesisUtterance(el('lesson-title').textContent + '. ' + script.textContent);
-    speech.lang = 'vi-VN';
-    window.speechSynthesis.speak(speech);
+    const scripts = Array.from(el('lesson-content').querySelectorAll('[data-narration]'), item => item.innerText);
+    speakLesson(el('lesson-title').textContent + '. ' + (scripts.join('\n') || el('lesson-content').innerText), status);
   };
   el('stop-listening').onclick = () => window.speechSynthesis?.cancel();
   switchView('catalog');

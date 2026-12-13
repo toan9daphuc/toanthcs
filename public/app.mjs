@@ -1,10 +1,10 @@
 import { setupDocuments } from './documents.mjs';
 import { setupLessonFiles } from './lesson-files.mjs';
 import { setupAdmin } from './admin.mjs';
-import { searchText, setupClassroom } from './classroom.mjs';
+import { searchText, setupClassroom, speakLesson } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
 import { showDrawing } from './drawings.mjs';
-import { lessonSections, splitLesson } from './lesson-sections.mjs';
+import { lessonSections, narration, solutions, splitLesson } from './lesson-sections.mjs';
 import { setupLessonEditor } from './lesson-editor.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -235,15 +235,26 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
       script.dataset.narration = '';
       section.append(script);
     }
+    const scriptIndex = ['Kiến thức cần nhớ', 'Ví dụ minh họa'].includes(title) ? lines.indexOf('• ' + narration) : -1;
+    const answerIndex = title === 'Luyện tập' ? lines.indexOf('• ' + solutions) : -1;
+    const scriptLines = scriptIndex < 0 ? [] : lines.splice(scriptIndex);
     let list;
-    for (const line of title === 'Lời giảng' ? [] : lines) {
+    let container = section;
+    for (const [index, line] of (title === 'Lời giảng' ? [] : lines).entries()) {
+      if (index === answerIndex) {
+        container = node('details', '', 'lesson-answers');
+        container.append(node('summary', solutions));
+        section.append(container);
+        list = null;
+        continue;
+      }
       const illustration = line.match(/^\[Hình: (\d{1,2}(?:-van-dung)?)\] (.+)$/);
       const bullet = line.match(/^(-|\d+\.) (.+)$/);
       if (bullet) {
         const tag = bullet[1] === '-' ? 'ul' : 'ol';
         if (list?.localName !== tag) {
           list = node(tag);
-          section.append(list);
+          container.append(list);
         }
         list.append(markup('li', bullet[2]));
         continue;
@@ -256,16 +267,27 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
         img.alt = '';
         img.loading = 'lazy';
         figure.append(img, node('figcaption', illustration[2]));
-        section.append(figure);
+        container.append(figure);
       } else if (line.startsWith('• ')) {
-        section.append(markup('h4', line.slice(2)));
-      } else if (line) section.append(markup('p', line));
+        container.append(markup('h4', line.slice(2)));
+      } else if (line) container.append(markup('p', line));
     }
     if (Object.hasOwn(drawings, title) && !renderedFigures.has(title)) {
       const figure = node('figure');
       showDrawing(figure, drawings[title]);
       section.append(figure);
       renderedFigures.add(title);
+    }
+    if (scriptLines.length) {
+      const box = node('aside', '', 'lesson-narration');
+      const script = node('div');
+      script.dataset.narration = '';
+      for (const line of scriptLines.slice(1)) script.append(markup('p', line));
+      const controls = node('div', '', 'actions');
+      controls.append(button('Nghe lời giảng', () => speakLesson(script.innerText, status)),
+        button('Dừng đọc', () => window.speechSynthesis?.cancel()));
+      box.append(node('h4', narration), script, controls);
+      section.append(box);
     }
     return section;
   }));
