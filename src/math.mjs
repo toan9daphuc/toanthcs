@@ -12,7 +12,7 @@ const superscripts = '⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹';
 const superscriptValue = Object.fromEntries(Array.from(superscripts, (symbol, index) => [symbol, '+-0123456789'[index]]));
 const root = '(√|∛|∜|sqrt)\\s*(' + atom + ')';
 const absolute = String.raw`\|([A-Za-z0-9 .,+−×÷·*/^⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹√∛∜()-]{1,80})\|`;
-const power = '(' + atom + ')(?:\\s*\\^\\s*(' + signed + '|\\{[^{}\r\n]{1,80}\\})|([' + superscripts + ']+))';
+const power = '(' + atom + ')(?:\\s*\\^\\s*(' + signed + '|\\\\circ(?![A-Za-z])|\\{[^{}\r\n]{1,80}\\})|([' + superscripts + ']+))';
 const fraction = '(' + signed + ')\\s*/\\s*(' + signed + ')';
 const units = /^(?:m|l|g)\s*\/\s*(?:h|s|l)$/i;
 const tokens = [root, absolute, power, fraction].map(source => new RegExp('^' + source + '$', 'u'));
