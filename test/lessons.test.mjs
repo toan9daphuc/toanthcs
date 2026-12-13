@@ -15,6 +15,10 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   sql.exec(`INSERT INTO teachers VALUES ('t','teacher','Teacher','','',1);
     INSERT INTO students VALUES ('s','student','Student','7','','',1);`);
   const teacher = 'a'.repeat(64), student = 'b'.repeat(64);
+  const otherStudent = 'c'.repeat(64);
+  sql.exec("INSERT INTO students VALUES ('s2','student2','Student 2','7','','',1)");
+  sql.prepare("INSERT INTO sessions VALUES (?, 'student', 's2', 9999999999, NULL)")
+    .run(createHash('sha256').update(otherStudent).digest('hex'));
   for (const [token, role] of [[teacher, 'teacher'], [student, 'student']]) {
     sql.prepare('INSERT INTO sessions VALUES (?, ?, ?, 9999999999, ?)').run(
       createHash('sha256').update(token).digest('hex'), role, role === 'student' ? 's' : null, role === 'teacher' ? 't' : null);
@@ -37,12 +41,12 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     body: typeof data === 'string' || data instanceof FormData ? data : JSON.stringify(data)
   }), { DB: db, GEMINI_API_KEY: 'test' });
   const source = 'Hai góc đối đỉnh bằng nhau.';
-  const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', solution: 'Góc bằng $' + n + '^\\circ$.' });
+  const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', hint: 'Nhớ tính chất hai góc đối đỉnh.', solution: 'Góc bằng $' + n + '^\\circ$.' });
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', essentials: source,
     conceptScript: 'Em hãy chú ý đến hai tia đối nhau.',
     examples: [{ ...problem(65), script: 'Em hãy xác định đúng cặp góc.' }, { ...problem(90), script: 'Em có nhận ra góc vuông?' }],
     practice: { recognize: [1, 2, 3].map(problem), understand: [4, 5, 6].map(problem), apply: [7, 8, 9].map(problem) },
-    homework: [15, 25, 35, 45].map(n => problem(n).question) };
+    homework: [15, 25, 35, 45].map(problem) };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (_, { body }) => {
     calls.push(JSON.parse(body).contents[0].parts.slice(1));
@@ -83,7 +87,7 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal(blocks[2].values['Nhận biết'].split('\n').length, 3);
   assert.match(blocks[2].values['Thông hiểu'], /^Bài 4\./);
   assert.match(blocks[2].values['Vận dụng'], /^Bài 7\./);
-  assert.equal(blocks[2].values['Hướng dẫn và đáp án'].split('\n').length, 9);
+  assert.equal(blocks[2].values['Hướng dẫn và đáp án'].split('Gợi ý:').length, 10);
   assert.equal(blocks[3].values['Bài tập tự luyện'].split('\n').length, 4);
   assert.equal(serializeLesson(blocks), draft.content);
   const visible = async () => (await (await call(student, 'lessons')).json()).some(item => item.id === draft.id);
@@ -104,9 +108,29 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal(catalog[0].content, undefined);
   assert.equal(catalog[0].teacher_id, undefined);
   assert.equal(catalog.filter(entry => entry.id === draft.id).length, 1);
-  assert.equal((await (await call(student, 'lessons/' + draft.id)).json()).content, draft.content);
+  const path = 'lessons/' + draft.id;
+  const detail = await (await call(student, path)).json();
+  assert.equal(detail.tasks.length, 13);
+  assert.doesNotMatch(JSON.stringify(detail), /Hướng dẫn và đáp án|Nhớ tính chất/);
+  assert.doesNotMatch(JSON.stringify(await (await call(student, 'lessons')).json()), /Nhớ tính chất/);
+  const task = { revision: detail.revision, exercise: detail.tasks[0].id };
+  const solution = data => call(student, path + '/solution', data);
+  assert.equal((await solution(task)).status, 403);
+  assert.equal((await call(student, path + '/submit', { ...task, answer: '  ' })).status, 400);
+  assert.match((await (await call(student, path + '/hint', task)).json()).html, /Nhớ tính chất/);
+  assert.equal((await solution(task)).status, 403);
+  assert.equal((await call(student, path + '/submit', { ...task, answer: 'Bài giải' })).status, 200);
+  assert.match((await (await solution(task)).json()).html, /<math>/);
+  assert.equal((await call(otherStudent, path + '/solution', task)).status, 403);
+  assert.equal((await (await call(otherStudent, path)).json()).tasks[0].answer, undefined);
+  assert.equal((await solution({ ...task, exercise: detail.tasks[9].id })).status, 403);
+  assert.equal((await (await call(student, path)).json()).tasks[0].answer, 'Bài giải');
+  assert.equal((await call(student, path + '/submit', { ...task, answer: 'Sửa lại' })).status, 200);
+  assert.equal((await (await call(student, path)).json()).tasks[0].answer, 'Sửa lại');
+  assert.equal((await solution({ ...task, revision: 0 })).status, 409);
   assert.equal((await call(teacher, route, publish)).status, 409);
   assert.equal((await call(teacher, route, { ...draft, published: false, revision: 1 })).status, 200);
+  assert.equal((await solution(task)).status, 404);
   assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(entry => entry.id === draft.id), false);
   result.practice.apply.pop();
   assert.equal((await call(teacher, route + '/generate', source)).status, 502);

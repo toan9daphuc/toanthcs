@@ -4,7 +4,7 @@ import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom, speakLesson } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
 import { showDrawing } from './drawings.mjs';
-import { lessonDisplayLines, lessonSections, narration, solutions, splitLesson } from './lesson-sections.mjs';
+import { lessonDisplayLines, lessonSections, narration, splitLesson } from './lesson-sections.mjs';
 import { setupLessonEditor } from './lesson-editor.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -212,17 +212,92 @@ async function selectLesson(lesson) {
 }
 function renderLesson() {
   el('lesson-title').textContent = selected.title;
-  renderLessonContent(el('lesson-content'), selected.content, selected.drawings, selected.formatted);
+  renderLessonContent(el('lesson-content'), selected.content, selected.drawings, selected.formatted, selected.tasks, selected);
   el('complete').hidden = Boolean(selected.completed_at);
 }
-function renderLessonContent(target, content, drawings = {}, formatted = {}) {
+function exercisePanel(task, lesson) {
+  const panel = node('div', '', 'exercise-panel');
+  const label = node('label', 'Bài làm của em');
+  const input = node('textarea');
+  input.rows = 4;
+  input.maxLength = 5000;
+  input.placeholder = 'Trình bày các bước giải và kết quả…';
+  input.value = task.answer || '';
+  label.append(input);
+  const actions = node('div', '', 'actions');
+  const hint = button('Gợi ý cách giải');
+  const submit = button('Nộp bài', null, 'primary');
+  const solution = button('Xem đáp án');
+  const retry = button('Làm lại');
+  const notice = node('p', '', 'muted');
+  notice.setAttribute('role', 'status');
+  const request = (action, extra) => api('lessons/' + encodeURIComponent(lesson.id) + '/' + action,
+    { exercise: task.id, revision: lesson.revision, ...extra });
+  function help(control, action, title) {
+    const box = node('div', '', 'exercise-help');
+    box.hidden = true;
+    const original = control.textContent;
+    control.onclick = queued(control, async () => {
+      if (!box.childElementCount) {
+        const result = lesson ? await request(action) : { html: task[action] };
+        if (control.hidden || !panel.isConnected) return;
+        const body = node('div');
+        if (result.html) body.innerHTML = result.html;
+        else body.textContent = 'Chưa có nội dung soạn sẵn. Học sinh có thể yêu cầu AI hỗ trợ.';
+        box.append(node('strong', title + (result.generated ? ' tham khảo từ AI' : '')), body);
+      }
+      box.hidden = !box.hidden;
+      control.setAttribute('aria-expanded', String(!box.hidden));
+      control.textContent = box.hidden ? original : 'Ẩn ' + title.toLowerCase();
+    });
+    panel.append(box);
+    return box;
+  }
+  actions.append(hint, submit, solution, retry);
+  panel.append(label, actions, notice);
+  help(hint, 'hint', 'Gợi ý');
+  const key = help(solution, 'solution', 'Đáp án');
+  function submitted(done) {
+    input.readOnly = done;
+    submit.hidden = done;
+    solution.hidden = retry.hidden = !done;
+    key.hidden = true;
+    solution.textContent = 'Xem đáp án';
+    solution.setAttribute('aria-expanded', 'false');
+    notice.textContent = done ? lesson ? 'Đã nộp bài. Em có thể xem đáp án để đối chiếu.' : 'Đã nộp thử. Bản xem trước không lưu bài làm.' : '';
+  }
+  submitted(Boolean(task.answer));
+  submit.onclick = queued(submit, async () => {
+    const answer = input.value.trim();
+    if (!answer) {
+      notice.textContent = 'Em hãy nhập bài làm trước khi nộp.';
+      input.focus();
+      return;
+    }
+    input.readOnly = true;
+    try {
+      if (lesson) await request('submit', { answer });
+      submitted(true);
+    } catch (error) {
+      input.readOnly = false;
+      throw error;
+    }
+  });
+  retry.onclick = () => {
+    submitted(false);
+    notice.textContent = 'Em có thể sửa bài và nộp lại để thay thế bài làm trước.';
+    input.focus();
+  };
+  return panel;
+}
+function renderLessonContent(target, content, drawings = {}, formatted = {}, tasks = [], lesson = null) {
   const renderedFigures = new Set();
   const markup = (tag, text) => {
     const item = node(tag, text);
     if (Object.hasOwn(formatted, text)) item.innerHTML = formatted[text];
     return item;
   };
-  target.replaceChildren(...splitLesson(content).map(([title, ...lines]) => {
+  target.replaceChildren(...splitLesson(content).map(([title, ...lines], sectionIndex) => {
     const section = node('section', '', 'lesson-block');
     const voiceOnly = title === 'Lời giảng' || title === narration;
     const custom = title.startsWith('## ');
@@ -231,22 +306,21 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
       return section;
     }
     if (!voiceOnly) section.append(node('h3', custom ? title.slice(3) : title));
-    const answerIndex = title === 'Luyện tập' ? lines.indexOf('• ' + solutions) : -1;
+    const exercises = new Map(tasks.filter(task => task.section === sectionIndex).map(task => [task.end, task]));
     let list;
-    let container = section;
-    for (const [index, line] of lessonDisplayLines(title, lines).entries()) {
+    const display = lessonDisplayLines(title, lines);
+    for (let index = 0; index <= display.length; index++) {
+      if (exercises.has(index)) {
+        section.append(exercisePanel(exercises.get(index), lesson));
+        list = null;
+      }
+      if (index === display.length) break;
+      const line = display[index];
       if (typeof line !== 'string') {
         const controls = node('div', '', 'actions lesson-listen');
         controls.append(button('Nghe ' + line.label, () => speakLesson(line.script, status)),
           button('Dừng đọc', () => window.speechSynthesis?.cancel()));
         section.append(controls);
-        list = null;
-        continue;
-      }
-      if (index === answerIndex) {
-        container = node('details', '', 'lesson-answers');
-        container.append(node('summary', solutions));
-        section.append(container);
         list = null;
         continue;
       }
@@ -256,7 +330,7 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
         const tag = bullet[1] === '-' ? 'ul' : 'ol';
         if (list?.localName !== tag) {
           list = node(tag);
-          container.append(list);
+          section.append(list);
         }
         list.append(markup('li', bullet[2]));
         continue;
@@ -269,10 +343,10 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
         img.alt = '';
         img.loading = 'lazy';
         figure.append(img, node('figcaption', illustration[2]));
-        container.append(figure);
+        section.append(figure);
       } else if (line.startsWith('• ')) {
-        container.append(markup('h4', line.slice(2)));
-      } else if (line) container.append(markup('p', line));
+        section.append(markup('h4', line.slice(2)));
+      } else if (line) section.append(markup('p', line));
     }
     if (Object.hasOwn(drawings, title) && !renderedFigures.has(title)) {
       const figure = node('figure');
@@ -461,13 +535,13 @@ if (role === 'teacher') {
     const data = lessonData();
     const current = session;
     preview.hidden = true;
-    const { formatted, review } = await api('teacher/lessons/preview', data);
+    const { formatted, review, content, tasks } = await api('teacher/lessons/preview', data);
     if (session !== current || !unchanged(data)) return;
     reviewed = { data, review };
     approval.checked = false;
     publish.disabled = true;
     el('preview-title').textContent = data.title.trim();
-    renderLessonContent(el('preview-content'), data.content.trim(), data.drawings, formatted);
+    renderLessonContent(el('preview-content'), content, data.drawings, formatted, tasks);
     preview.hidden = false;
     preview.scrollIntoView({ block: 'start' });
   });

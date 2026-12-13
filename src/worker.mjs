@@ -5,6 +5,7 @@ import { renderPaper } from './papers.mjs';
 import { validDrawingSet } from '../public/drawings.mjs';
 import { lessonSections } from '../public/lesson-sections.mjs';
 import { mathHtml } from './math.mjs';
+import { getGuidance, lessonWork, workHtml } from './lesson-work.mjs';
 
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
@@ -273,7 +274,13 @@ async function content(db, path, method, data, teacher = null, reviewKey = null)
     if (teacher && (preview || data.published)) {
       const review = await digest(JSON.stringify([reviewKey, teacher, data.id, data.revision, title, topic,
         content, drawings, volume, position, label]));
-      if (preview) return json({ formatted: lessonMarkup(content), review });
+      if (preview) {
+        const work = lessonWork(content);
+        return json({ content: work.content, formatted: lessonMarkup(work.content), review,
+          tasks: work.tasks.map(({ section, end, hint, solution }) => ({
+            section, end, hint: workHtml(hint), solution: workHtml(solution)
+          })) });
+      }
       if (!drawings || data.approved !== true || data.review !== review) {
         fail(409, 'Hãy xem trước và duyệt đúng phiên bản bài giảng trước khi công bố.');
       }
@@ -324,7 +331,7 @@ async function askTutor(db, env, studentId, data) {
     body: JSON.stringify({
       model: env.OPENAI_MODEL || 'gpt-4.1-mini', max_output_tokens: 500, store: false,
       instructions: 'Bạn là giáo viên Toán lớp 7. Trả lời bằng tiếng Việt, bám sát câu hỏi Toán, ưu tiên gợi ý từng bước. Nếu câu hỏi ngoài phạm vi, mời học sinh hỏi về bài Toán.',
-      input: 'Bài học: ' + lesson.title + '\n' + lesson.content + '\n\nCâu hỏi: ' + question
+      input: 'Bài học: ' + lesson.title + '\n' + lessonWork(lesson.content).content + '\n\nCâu hỏi: ' + question
     })
   }).catch(() => null);
   if (!response?.ok) fail(response?.status === 429 ? 429 : 502, 'Giáo viên AI đang bận. Em hãy thử lại sau.');
@@ -396,14 +403,42 @@ async function api(request, env, path, ctx) {
       FROM lessons l LEFT JOIN progress p ON p.lesson_id = l.id AND p.student_id = ?
       WHERE l.published = 1 AND l.deleted_at IS NULL
       ORDER BY teacher_lesson DESC, l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
+    if (!catalog) for (const lesson of results) lesson.content = lessonWork(lesson.content).content;
     return json(results);
   }
-  const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})$/);
-  if (lessonDetail && method === 'GET') {
-    const lesson = await db.prepare('SELECT content, drawings FROM lessons WHERE id = ? AND published = 1 AND deleted_at IS NULL')
-      .bind(lessonDetail[1]).first();
+  const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})(?:\/(submit|hint|solution))?$/);
+  if (lessonDetail && method === (lessonDetail[2] ? 'POST' : 'GET')) {
+    const [, id, action] = lessonDetail;
+    const lesson = await db.prepare('SELECT content, drawings, revision FROM lessons WHERE id = ? AND published = 1 AND deleted_at IS NULL')
+      .bind(id).first();
     if (!lesson) fail(404, 'Không tìm thấy bài học.');
-    return json({ content: lesson.content, drawings: JSON.parse(lesson.drawings), formatted: lessonMarkup(lesson.content) });
+    const { content, tasks } = lessonWork(lesson.content);
+    const params = [session.student_id, id, lesson.revision];
+    if (!action) {
+      const { results } = tasks.length ? await db.prepare(`SELECT exercise, answer FROM lesson_submissions
+        WHERE student_id = ? AND lesson_id = ? AND revision = ?`).bind(...params).all() : { results: [] };
+      const submitted = new Map(results.map(row => [row.exercise, row.answer]));
+      return json({ content, revision: lesson.revision, drawings: JSON.parse(lesson.drawings), formatted: lessonMarkup(content),
+        tasks: tasks.map(({ id, section, end }) => ({ id, section, end, answer: submitted.get(id) })) });
+    }
+    if (lesson.revision !== data.revision) fail(409, 'Bài giảng đã thay đổi. Em hãy mở lại bài.');
+    const task = tasks.find(item => item.id === data.exercise);
+    if (!task) fail(404, 'Không tìm thấy bài tập.');
+    if (action === 'submit') {
+      const answer = field(data, 'answer', 1, 5000);
+      await db.prepare(`INSERT INTO lesson_submissions (student_id, lesson_id, revision, exercise, answer)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT(student_id, lesson_id, revision, exercise)
+        DO UPDATE SET answer = excluded.answer, submitted_at = unixepoch()`).bind(...params, task.id, answer).run();
+      return json({ ok: true });
+    }
+    if (action === 'solution' && !await db.prepare(`SELECT 1 FROM lesson_submissions
+      WHERE student_id = ? AND lesson_id = ? AND revision = ? AND exercise = ?`).bind(...params, task.id).first()) {
+      fail(403, 'Em cần nộp bài này trước khi xem đáp án.');
+    }
+    return json(await getGuidance(task, action, env.AI, async () => {
+      await limit(db, 'lesson-help:' + session.student_id, 30, 3600);
+      await limit(db, 'lesson-help:global', 500, 3600);
+    }, fail));
   }
   if (path === '/api/progress' && method === 'POST') {
     const id = field(data, 'lesson_id', 1, 64);

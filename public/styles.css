@@ -221,10 +221,12 @@ dialog::backdrop { background: #101d3580; }
 
 #lesson-content .lesson-block, #preview-content .lesson-block, #lesson-exercise .lesson-block { margin-block: 18px; }
 .lesson-block summary { cursor: pointer; font-weight: 700; }
-.lesson-answers { margin: 14px 0; padding: 14px; background: #f4f7fe; border-left: 4px solid var(--blue); border-radius: 6px; }
+.exercise-panel { display: grid; gap: 10px; margin: 12px 0 24px; padding: 14px; background: #f4f7fe; border: 1px solid var(--border); border-radius: 10px; }
+.exercise-panel textarea { font-weight: 400; }
+.exercise-panel .actions { flex-wrap: wrap; }
+.exercise-panel .muted:empty { display: none; }
+.exercise-help { padding: 12px; background: white; border-left: 4px solid var(--blue); border-radius: 6px; }
 .lesson-listen { flex-wrap: wrap; margin: 10px 0 18px; }
-.lesson-answers summary { color: var(--blue); }
-.lesson-answers[open] summary { margin-bottom: 12px; }
 .lesson-block h4 { margin: 14px 0 5px; }
 .lesson-block li { margin-block: 4px; }
 .lesson-illustration { margin: 14px 0; }

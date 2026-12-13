@@ -1,8 +1,8 @@
 export const lessonSections = {
   'Kiến thức cần nhớ': 'Tóm tắt quy tắc, công thức, điều kiện áp dụng và lỗi thường gặp. Viết lời giảng bằng lời văn dễ nghe.',
   'Ví dụ minh họa': 'Mỗi ví dụ có ô đề bài và lời giải, kèm ô lời giảng riêng. Học sinh chỉ nghe lời giảng khi bấm nút.',
-  'Luyện tập': 'Chia bài tập theo ba mức độ. Học sinh có thể mở phần hướng dẫn sau khi tự làm.',
-  'Bài tập về nhà': 'Giao bài tự luyện từ cơ bản đến nâng cao. Nêu rõ học sinh cần trình bày những gì.',
+  'Luyện tập': 'Đánh số liên tục qua ba mức, mỗi đề bắt đầu bằng “Bài 1.”, “Bài 2.”… Trong ô đáp án, dùng cùng số bài, viết “Gợi ý:” trên dòng đầu và xuống dòng để ghi lời giải.',
+  'Bài tập về nhà': 'Mỗi đề bắt đầu bằng “Bài 1.”, “Bài 2.”… Trong ô đáp án, dùng cùng số bài, viết “Gợi ý:” trên dòng đầu và xuống dòng để ghi lời giải.',
   'Thông tin bài học': 'Ghi môn học, lớp và thời lượng thực hiện theo số tiết.',
   'Mục tiêu': 'Nêu yêu cầu cần đạt về kiến thức, năng lực và phẩm chất.',
   'Thiết bị và học liệu': 'Liệt kê dụng cụ, tài liệu cần chuẩn bị và cách sử dụng.',
@@ -86,7 +86,7 @@ const reviewFields = {
   'Kiến thức cần nhớ': ['Kiến thức trọng tâm', narration],
   [exampleTitle]: [],
   'Luyện tập': [...practiceLevels, solutions],
-  'Bài tập về nhà': ['Bài tập tự luyện']
+  'Bài tập về nhà': ['Bài tập tự luyện', solutions]
 };
 export const templateHeadings = Object.keys(reviewFields);
 const objectives = ['Kiến thức', 'Năng lực', 'Phẩm chất'];
@@ -101,6 +101,9 @@ const marker = (title, field) => title === 'Mục tiêu' ? '- ' + field + ':' : 
 
 export function lessonBlock(title, lines = []) {
   if (title === exampleTitle) return { title, values: exampleFields(lines) };
+  if (title === 'Bài tập về nhà' && lines.length && !lines[0].startsWith('• ')) {
+    lines = ['• Bài tập tự luyện', ...lines];
+  }
   const fields = fieldsFor(title, lines);
   if (fields.length === 1) return { title, values: { [fields[0]]: lines.join('\n') } };
   const values = {};
