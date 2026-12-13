@@ -8,7 +8,7 @@ const activities = ['start', 'discover', 'practice', 'apply'];
 export const lessonSchema = record({
   title: text, topic: text, grade: { type: 'integer' }, periods: { type: 'integer' },
   knowledge: text, skills: text, qualities: text, materials: text,
-  start: activity, discover: activity, example: text, practice: activity, apply: activity, summary: text
+  start: activity, discover: activity, theory: text, example: text, practice: activity, apply: activity, summary: text
 });
 
 export const lessonInstructions = [
@@ -21,7 +21,8 @@ export const lessonInstructions = [
   'Theo khung tham khảo Phụ lục IV Công văn 5512: knowledge, skills, qualities là mục tiêu kiến thức, năng lực toán học và phẩm chất quan sát được. materials là dụng cụ, học liệu và cách dùng.',
   'start đặt vấn đề, discover giải thích kiến thức mới và công thức, practice cho 2 đến 3 bài tập kèm cách tự kiểm tra, apply cho nhiệm vụ vận dụng thực tế.',
   'Mỗi hoạt động có goal (mục tiêu), task (nội dung cụ thể và đề bài), product (sản phẩm mong đợi), steps (cách thực hiện, trình bày, đối chiếu và kết luận). Viết trực tiếp cho học sinh.',
-  'example là một ví dụ có lời giải từng bước. summary tóm tắt quy tắc và lỗi thường gặp. Tự kiểm tra đáp án.',
+  'theory trình bày rõ từng định nghĩa, tính chất, công thức và điều kiện áp dụng trong nguồn. Giải thích vì sao quy tắc đúng. Không chỉ yêu cầu học sinh đọc sách.',
+  'example gồm ví dụ cơ bản và nâng cao với đề bài, lý do chọn cách giải, từng bước tính trên dòng riêng và kiểm tra kết quả. summary tóm tắt quy tắc và lỗi thường gặp. Tự kiểm tra đáp án.',
   'Dùng văn bản thuần, công thức LaTeX giữa hai dấu $, không Markdown, không chèn ảnh hay liên kết. Toàn bài tối đa 12000 ký tự.'
 ].join('\n');
 
@@ -45,7 +46,7 @@ export function lessonDraft(result, fail) {
     const item = result[key];
     blocks.push([activityHeadings[index], '• Mục tiêu', read(item?.goal), '• Nội dung', read(item.task),
       '• Sản phẩm', read(item.product), '• Tổ chức thực hiện', read(item.steps)]);
-    if (key === 'discover') blocks.push(['Ví dụ có lời giải', read(result.example)]);
+    if (key === 'discover') blocks.push(['Lý thuyết', read(result.theory)], ['Ví dụ có lời giải', read(result.example)]);
   }
   blocks.push(['Ghi nhớ', read(result.summary)]);
   const content = blocks.map(lines => lines.join('\n')).join('\n\n');

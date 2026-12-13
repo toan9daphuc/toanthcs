@@ -13,11 +13,54 @@ export const lessonSections = {
 };
 
 export const activityHeadings = ['Khởi động', 'Hình thành kiến thức', 'Luyện tập', 'Vận dụng'];
-export function lessonTemplateBlock(heading) {
-  if (heading === 'Thông tin bài học') return heading + '\nMôn Toán\nLớp: \nSố tiết: ';
-  if (heading === 'Mục tiêu') return heading + '\n- Kiến thức: \n- Năng lực: \n- Phẩm chất: ';
-  if (activityHeadings.includes(heading)) return heading + '\n• Mục tiêu\n• Nội dung\n• Sản phẩm\n• Tổ chức thực hiện';
-  return heading;
+export const splitLesson = content => content.split(/\r?\n(?:\r?\n)+/).map(block => block.split(/\r?\n/));
+
+export const templateHeadings = Object.keys(lessonSections).filter(title => title !== 'Lời giảng');
+const objectives = ['Kiến thức', 'Năng lực', 'Phẩm chất'];
+const activityFields = ['Mục tiêu', 'Nội dung', 'Sản phẩm', 'Tổ chức thực hiện'];
+const fieldsFor = title => title === 'Mục tiêu' ? objectives : activityHeadings.includes(title) ? activityFields : [];
+const marker = (title, field) => title === 'Mục tiêu' ? '- ' + field + ':' : '• ' + field;
+
+export function lessonBlock(title, lines = []) {
+  const fields = fieldsFor(title);
+  const values = {};
+  let current;
+  for (const line of lines) {
+    const field = fields.find(key => title === 'Mục tiêu' ? line.startsWith(marker(title, key)) : line === marker(title, key));
+    if (field && !Object.hasOwn(values, field)) {
+      current = field;
+      values[field] = line.slice(marker(title, field).length).trimStart();
+    } else if (current && !field) {
+      values[current] += (values[current] ? '\n' : '') + line;
+    } else {
+      // Preserve old free-form sections without guessing where their fields start.
+      return { title, values: { 'Nội dung': lines.join('\n') } };
+    }
+  }
+  return { title, values: Object.fromEntries((fields.length ? fields : ['Nội dung']).map(key => [key, values[key] || ''])) };
 }
 
-export const splitLesson = content => content.split(/\r?\n(?:\r?\n)+/).map(block => block.split(/\r?\n/));
+export function parseLesson(content) {
+  if (!content) return templateHeadings.map(title => lessonBlock(title));
+  return splitLesson(content).map(([title, ...lines]) => {
+    if (Object.hasOwn(lessonSections, title)) return lessonBlock(title, lines);
+    if (title.startsWith('## ')) return { ...lessonBlock('', lines), custom: title.slice(3) };
+    return lessonBlock('', [title, ...lines]);
+  });
+}
+
+export function serializeLesson(blocks, drawings = {}) {
+  return blocks.map(({ title, custom, values }) => {
+    const lines = [];
+    for (const [key, value] of Object.entries(values)) {
+      // Reserve a completely empty line for the separator between sections.
+      const body = value.trim().replace(/\n(?=\n)/g, '\n ');
+      if (!body) continue;
+      if (Object.keys(values).length === 1) lines.push(body);
+      else lines.push(marker(title, key) + (title === 'Mục tiêu' ? ' ' : '\n') + body);
+    }
+    if (!lines.length && !drawings[title]?.length) return '';
+    const heading = title || (custom?.trim() ? '## ' + custom.trim() : '');
+    return [heading, ...lines].filter(Boolean).join('\n');
+  }).filter(Boolean).join('\n\n');
+}

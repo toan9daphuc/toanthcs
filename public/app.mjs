@@ -3,16 +3,15 @@ import { setupLessonFiles } from './lesson-files.mjs';
 import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
-import { showDrawing, validDrawingSet } from './drawings.mjs';
-import { lessonSections, lessonTemplateBlock, splitLesson } from './lesson-sections.mjs';
+import { showDrawing } from './drawings.mjs';
+import { lessonSections, splitLesson } from './lesson-sections.mjs';
+import { setupLessonEditor } from './lesson-editor.mjs';
 
 const el = (id) => document.getElementById(id);
 const role = document.body.dataset.role;
 let lessons = [];
 let selected = null;
 let session = null;
-let lessonDrawings = {};
-
 async function api(path, data, timeout) {
   const options = data === undefined ? {} : data instanceof FormData ? { method: 'POST', body: data } : {
     method: 'POST', headers: { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
@@ -225,11 +224,12 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
   };
   target.replaceChildren(...splitLesson(content).map(([title, ...lines]) => {
     const section = node(title === 'Lời giảng' ? 'details' : 'section', '', 'lesson-block');
-    if (!Object.hasOwn(lessonSections, title)) {
+    const custom = title.startsWith('## ');
+    if (!custom && !Object.hasOwn(lessonSections, title)) {
       for (const line of [title, ...lines]) if (line) section.append(markup('p', line));
       return section;
     }
-    section.append(node(title === 'Lời giảng' ? 'summary' : 'h3', title));
+    section.append(node(title === 'Lời giảng' ? 'summary' : 'h3', custom ? title.slice(3) : title));
     if (title === 'Lời giảng') {
       const script = node('p', lines.join('\n'));
       script.dataset.narration = '';
@@ -309,10 +309,14 @@ function renderManagedLessons() {
   const result = lessons.filter(lesson => searchText(lesson.title + ' ' + lesson.topic).includes(query));
   el('manage-lessons').replaceChildren(...result.map(lesson => {
     const controls = node('div', '', 'actions record-actions');
-    controls.append(button(lesson.published ? 'Sửa' : 'Mở và duyệt', () => {
+    controls.append(button('Sửa', () => {
       editLesson(lesson, true);
       saveLessonDraft();
-      if (!lesson.published) el('preview-lesson').click();
+    }));
+    if (!lesson.published) controls.append(button('Mở và duyệt', () => {
+      editLesson(lesson, true);
+      saveLessonDraft();
+      el('preview-lesson').click();
     }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
     if (lesson.teacher_id || lesson.id.startsWith('kntt7-bai-')) controls.append(lessonDeleteButton(lesson));
@@ -333,11 +337,10 @@ function editLesson(lesson, focus = false) {
     if (saved) slot.append(lessonDeleteButton({ ...saved, revision: Number(lesson.revision) }));
   }
   el('shared-lesson-notice').hidden = !lesson?.id || Boolean(lesson.teacher_id);
-  for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
+  for (const key of ['title', 'topic', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   el('lesson-editor-title').textContent = lesson?.published ? 'Chỉnh sửa bài đã công bố' : lesson?.id ? 'Bản nháp' : 'Soạn bài mới';
   el('save-lesson').textContent = lesson?.published ? 'Ẩn bài và lưu nháp' : 'Lưu nháp';
-  lessonDrawings = { ...lesson?.drawings };
-  updateLessonDrawing();
+  lessonEditor.load(lesson);
   el('new-lesson').hidden = false;
   if (focus) form.elements.title.focus();
 }
@@ -349,7 +352,7 @@ function saveLessonDraft() {
   if (!session) return;
   const form = el('lesson-form');
   const data = Object.fromEntries(new FormData(form));
-  data.drawings = lessonDrawings;
+  Object.assign(data, lessonEditor.draft());
   try { sessionStorage.setItem(lessonDraftKey(), JSON.stringify(data)); } catch {}
 }
 function clearLessonDraft() {
@@ -367,6 +370,7 @@ function restoreLessonDraft() {
 const board = role === 'admin' ? null : setupBoard(el);
 const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board, loadLessons,
   refreshDocuments: () => documents.load() };
+const lessonEditor = role === 'teacher' ? setupLessonEditor(tools) : null;
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
 const documents = role === 'teacher' ? setupDocuments({ ...tools, refreshExamBank: classroom.loadExamBank, openExamBank: async (id, stillCurrent) => {
@@ -402,64 +406,8 @@ el('logout').addEventListener('click', queued(el('logout'), async () => {
 }));
 if (role === 'teacher') {
   const form = el('lesson-form');
-  const content = form.elements.content;
-  const select = el('lesson-drawing-section');
-  for (const heading of Object.keys(lessonSections)) select.add(new Option(heading, heading));
-  select.value = 'Lý thuyết';
-  updateLessonDrawing();
-  select.onchange = updateLessonDrawing;
+  lessonEditor.load();
   form.addEventListener('input', () => { el('lesson-preview').hidden = true; saveLessonDraft(); });
-  function addSections(headings, template = false) {
-    const existing = new Set(splitLesson(content.value).map(([heading]) => heading));
-    const additions = headings.filter(heading => !existing.has(heading));
-    const updated = [content.value.trimEnd(), ...(template ? additions.map(lessonTemplateBlock) : additions)].filter(Boolean).join('\n\n');
-    if (updated.length + (additions.length ? 1 : 0) > content.maxLength) return false;
-    content.value = updated + (additions.length ? '\n' : '');
-    return true;
-  }
-  for (const item of document.querySelectorAll('[data-lesson-block]')) item.onclick = () => {
-    const heading = item.dataset.lessonBlock;
-    if (!addSections([heading])) return status('Nội dung đã đạt giới hạn.', 'error');
-    select.value = heading;
-    updateLessonDrawing();
-    const index = content.value.search(new RegExp('^' + heading + '$', 'm')) + heading.length + 1;
-    content.focus();
-    content.setSelectionRange(index, index);
-    content.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  el('lesson-template').onclick = () => {
-    if (!addSections(Object.keys(lessonSections), true)) return status('Nội dung đã đạt giới hạn.', 'error');
-    content.focus();
-    content.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  for (const item of document.querySelectorAll('[data-lesson-math]')) item.onclick = () => {
-    const { selectionStart, selectionEnd } = content;
-    const snippet = item.dataset.lessonMath;
-    if (content.value.length - (selectionEnd - selectionStart) + snippet.length > content.maxLength) return;
-    content.setRangeText(snippet, selectionStart, selectionEnd, 'end');
-    content.focus();
-    content.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  el('draw-lesson').onclick = () => {
-    const heading = select.value;
-    board.openDrawing(lessonDrawings[heading], drawing => {
-      const drawings = { ...lessonDrawings };
-      if (drawing.length) drawings[heading] = drawing;
-      else delete drawings[heading];
-      if (!validDrawingSet(drawings, Object.keys(lessonSections)) || (drawing.length && !addSections([heading]))) {
-        status('Bài giảng đã đạt giới hạn. Hãy rút gọn nội dung hoặc hình vẽ.', 'error');
-        return false;
-      }
-      lessonDrawings = drawings;
-      updateLessonDrawing();
-      el('lesson-preview').hidden = true;
-      saveLessonDraft();
-    });
-  };
-  function drawingsForContent() {
-    const headings = new Set(splitLesson(content.value).map(([heading]) => heading));
-    return Object.fromEntries(Object.entries(lessonDrawings).filter(([heading]) => headings.has(heading)));
-  }
   el('manage-lesson-search').addEventListener('input', renderManagedLessons);
   const approval = el('approve-lesson');
   const publish = el('publish-lesson');
@@ -468,7 +416,7 @@ if (role === 'teacher') {
   let saving = false;
   function lessonData() {
     const data = Object.fromEntries(new FormData(form));
-    return { ...data, drawings: drawingsForContent(), revision: data.revision === '' ? null : Number(data.revision) };
+    return { ...data, ...lessonEditor.data(), revision: data.revision === '' ? null : Number(data.revision) };
   }
   const unchanged = data => JSON.stringify(data) === JSON.stringify(lessonData());
   const lessonFiles = setupLessonFiles(el('lesson-upload'), status);
@@ -494,9 +442,9 @@ if (role === 'teacher') {
     status('Đã lưu bản nháp. Hãy đối chiếu tài liệu nguồn, chỉnh sửa rồi chọn Xem trước và duyệt.');
   });
   approval.onchange = () => { publish.disabled = !approval.checked || saving; };
-  el('revise-lesson').onclick = () => { preview.hidden = true; content.focus(); };
+  el('revise-lesson').onclick = () => { preview.hidden = true; lessonEditor.focus(); };
   el('preview-lesson').onclick = queued(el('preview-lesson'), async () => {
-    if (saving || !form.reportValidity()) return;
+    if (saving || !form.reportValidity() || !lessonEditor.valid()) return;
     const data = lessonData();
     const current = session;
     preview.hidden = true;
@@ -511,7 +459,7 @@ if (role === 'teacher') {
     preview.scrollIntoView({ block: 'start' });
   });
   async function saveLesson(published) {
-    if (saving || !form.reportValidity()) return;
+    if (saving || !form.reportValidity() || !lessonEditor.valid()) return;
     const data = lessonData();
     if (published && (preview.hidden || !approval.checked || !reviewed || !unchanged(reviewed.data))) {
       throw new Error('Hãy xem trước và duyệt lại sau khi chỉnh sửa.');
@@ -571,11 +519,6 @@ if (role === 'teacher') {
       throw error;
     }
   });
-}
-function updateLessonDrawing() {
-  const heading = el('lesson-drawing-section').value;
-  el('lesson-section-help').textContent = lessonSections[heading] ?? '';
-  showDrawing(el('lesson-drawing-preview'), lessonDrawings[heading]);
 }
 function showRegistration(visible) {
   const registration = el('register-form');

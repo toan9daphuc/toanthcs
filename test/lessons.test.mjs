@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../src/worker.mjs';
-import { splitLesson } from '../public/lesson-sections.mjs';
+import { lessonBlock, parseLesson, serializeLesson, splitLesson } from '../public/lesson-sections.mjs';
 
 test('Source lessons stay private until the teacher approves the reviewed version', async t => {
   const sql = new DatabaseSync(':memory:');
@@ -40,7 +40,7 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   const activity = { goal: 'Nhận biết', task: 'Tìm góc đối đỉnh', product: 'Hình vẽ', steps: 'Vẽ hai đường thẳng.' };
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', grade: 7, periods: 2, knowledge: source, skills: 'Đo góc', qualities: 'Cẩn thận',
     materials: 'Thước', start: activity, discover: activity, practice: activity, apply: activity,
-    example: 'Góc bằng $65^\\circ$.', summary: source };
+    theory: 'Hai góc có các cạnh là các tia đối nhau.', example: 'Góc bằng $65^\\circ$.', summary: source };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (_, { body }) => {
     calls.push(JSON.parse(body).contents[0].parts.slice(1));
@@ -67,8 +67,13 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     { inlineData: { mimeType: 'application/pdf', data: btoa('%PDF-1.7') } }]]);
   const draft = await generated.json();
   assert.deepEqual(splitLesson(draft.content).map(([heading]) => heading), [
-    'Thông tin bài học', 'Mục tiêu', 'Thiết bị và học liệu', 'Khởi động', 'Hình thành kiến thức', 'Ví dụ có lời giải', 'Luyện tập', 'Vận dụng', 'Ghi nhớ'
+    'Thông tin bài học', 'Mục tiêu', 'Thiết bị và học liệu', 'Khởi động', 'Hình thành kiến thức', 'Lý thuyết', 'Ví dụ có lời giải', 'Luyện tập', 'Vận dụng', 'Ghi nhớ'
   ]);
+  const blocks = parseLesson(draft.content);
+  assert.equal(blocks[1].values['Kiến thức'], source);
+  assert.equal(blocks[4].values['Nội dung'], activity.task);
+  assert.equal(blocks[5].values['Nội dung'], result.theory);
+  assert.equal(serializeLesson(blocks), draft.content);
   const visible = async () => (await (await call(student, 'lessons')).json()).some(item => item.id === draft.id);
   assert.equal(await visible(), false);
   assert.equal((await call(student, 'lessons/' + draft.id)).status, 404);
@@ -108,4 +113,21 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal((await call(teacher, remove, { id: 'published', revision: 0 })).status, 200);
   assert.equal((await call(student, 'lessons/published')).status, 404);
   assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(item => item.id === 'published'), false);
+});
+
+test('Editing individual sections preserves legacy content, custom headings and drawings', () => {
+  const old = 'Đoạn mở đầu\n\nMục tiêu\n- Tính được tỉ số\n\nKhởi động\nTìm x.\n\nGhi nhớ\nQuy tắc';
+  const blocks = parseLesson(old);
+  assert.equal(serializeLesson(blocks), old);
+  blocks.splice(2, 1);
+  const activity = lessonBlock('Vận dụng');
+  activity.values['Nội dung'] = 'Đề bài\n\nGợi ý';
+  blocks.unshift(activity);
+  blocks.push({ title: '', custom: 'Bài nâng cao', values: { 'Nội dung': 'Tính $x^2$' } }, lessonBlock('Lý thuyết'));
+  const content = serializeLesson(blocks, { 'Lý thuyết': [['point', [15, 15]]] });
+  assert.ok(!content.includes('Khởi động'));
+  assert.equal(parseLesson(content).at(-2).custom, 'Bài nâng cao');
+  assert.ok(content.endsWith('Lý thuyết'));
+  assert.equal(serializeLesson(parseLesson(content), { 'Lý thuyết': [['point', [15, 15]]] }), content);
+  assert.equal(serializeLesson(parseLesson('')), '');
 });

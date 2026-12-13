@@ -62,26 +62,14 @@
 <div class="fields"><label>Tập sách<select name="volume"><option value="">Chưa xếp tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
 <label>Thứ tự<input type="number" name="position" min="1" max="9999"></label></div>
 <label>Nhãn bài<input name="label" maxlength="60" placeholder="Bài 1, Thực hành hoặc Ôn tập cuối chương"></label>
-<div class="actions" aria-label="Thêm phần vào bài giảng">
-<button type="button" class="quiet" data-lesson-block="Mục tiêu">Thêm mục tiêu</button>
-<button type="button" class="quiet" data-lesson-block="Thiết bị và học liệu">Thêm học liệu</button>
-<button type="button" class="quiet" data-lesson-block="Khởi động">Thêm khởi động</button>
-<button type="button" class="quiet" data-lesson-block="Hình thành kiến thức">Thêm hình thành kiến thức</button>
-<button type="button" class="quiet" data-lesson-block="Lời giảng">Thêm lời giảng</button>
-<button type="button" class="quiet" data-lesson-block="Lý thuyết">Thêm lý thuyết</button>
-<button type="button" class="quiet" data-lesson-block="Ví dụ có lời giải">Thêm ví dụ</button>
-<button type="button" class="quiet" data-lesson-block="Vận dụng">Thêm vận dụng</button>
-<button type="button" class="quiet" data-lesson-block="Ghi nhớ">Thêm ghi nhớ</button>
-<button type="button" class="quiet" data-lesson-block="Luyện tập">Thêm luyện tập</button>
-</div>
 <p id="shared-lesson-notice" class="muted" hidden>Bài mẫu dùng chung. Thay đổi đã lưu sẽ áp dụng cho bài này trên toàn hệ thống.</p>
-<label>Nội dung<textarea name="content" maxlength="18000" rows="7" required></textarea></label>
-<div class="lesson-writing-tools" aria-label="Chèn công thức Toán"><button type="button" class="quiet" data-lesson-math="$\dfrac{a}{b}$">Phân số</button>
-<button type="button" class="quiet" data-lesson-math="$x^{2}$">Lũy thừa</button><button type="button" class="quiet" data-lesson-math="$\sqrt{x}$">Căn bậc hai</button></div>
-<div class="actions"><button type="button" class="quiet" id="lesson-template">Chèn khung bài giảng</button>
-<label>Mục đặt hình<select id="lesson-drawing-section"></select></label><button type="button" class="quiet" id="draw-lesson">Vẽ hình minh họa</button></div>
-<p id="lesson-section-help" class="muted"></p>
-<div id="lesson-drawing-preview" hidden></div>
+<div class="lesson-editor-head"><h3>Khung kiến thức</h3><output id="lesson-length"></output></div>
+<p class="muted">Mở từng khung để chỉnh sửa. Các khung để trống sẽ không hiện trên trang học sinh.</p>
+<div class="actions"><button type="button" class="quiet" id="lesson-expand">Mở / thu tất cả</button>
+<button type="button" class="quiet" id="lesson-template">Bổ sung khung còn thiếu</button></div>
+<div id="lesson-blocks"></div>
+<div class="lesson-add-row"><label>Loại khung<select id="lesson-block-type"><option value="">Tự đặt tên</option></select></label>
+<button type="button" class="quiet" id="lesson-add">+ Thêm khung</button></div>
 <p class="muted">Thay đổi được giữ trong tab này. Lưu nháp để tiếp tục soạn sau hoặc xem trước để duyệt bài.</p>
 <div class="actions"><button id="save-lesson" class="quiet">Lưu nháp</button><button id="preview-lesson" type="button" class="primary">Xem trước và duyệt</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button>
 <span data-delete-lesson hidden></span></div>
