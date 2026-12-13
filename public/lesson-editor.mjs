@@ -1,4 +1,4 @@
-import { lessonSections, lessonBlock, parseLesson, serializeLesson, templateHeadings } from './lesson-sections.mjs';
+import { exampleLabel, exampleTitle, lessonSections, lessonBlock, narration, parseLesson, scriptLabel, serializeLesson, templateHeadings } from './lesson-sections.mjs';
 import { showDrawing, validDrawingSet } from './drawings.mjs';
 
 export function setupLessonEditor({ el, node, button, board, status }) {
@@ -60,7 +60,7 @@ export function setupLessonEditor({ el, node, button, board, status }) {
     }
     let active;
     for (const [key, value] of Object.entries(values)) {
-      const label = node('label', key);
+      const label = node('label', title === exampleTitle && key === narration ? 'Lời giảng chung của bài cũ' : key);
       const area = node('textarea');
       area.value = value;
       area.rows = Math.min(12, Math.max(Object.keys(values).length > 1 ? 2 : 4, Math.ceil(value.length / 55)));
@@ -70,6 +70,24 @@ export function setupLessonEditor({ el, node, button, board, status }) {
       active ??= area;
       label.append(area);
       body.append(label);
+    }
+    if (title === exampleTitle) {
+      const count = Object.keys(values).filter(key => /^Ví dụ \d+$/.test(key)).length;
+      const actions = node('div', '', 'actions');
+      actions.append(button('+ Thêm ví dụ', () => {
+        values[exampleLabel(count + 1)] = '';
+        values[scriptLabel(count + 1)] = '';
+        render(index);
+        list.children[index].querySelectorAll('textarea')[Object.keys(values).length - 2].focus();
+      }));
+      if (count > 1) actions.append(button('Xóa ví dụ cuối', () => {
+        if ((values[exampleLabel(count)] || values[scriptLabel(count)]) &&
+            !window.confirm('Xóa ví dụ ' + count + ' và lời giảng đi kèm?')) return;
+        delete values[exampleLabel(count)];
+        delete values[scriptLabel(count)];
+        render(index);
+      }));
+      body.append(actions);
     }
     const tools = node('div', '', 'lesson-writing-tools');
     for (const [name, snippet] of [['Phân số', '$\\dfrac{a}{b}$'], ['Lũy thừa', '$x^{2}$'], ['Căn bậc hai', '$\\sqrt{x}$']]) {
@@ -152,7 +170,8 @@ export function setupLessonEditor({ el, node, button, board, status }) {
   };
   return {
     load(lesson) {
-      blocks = lesson?.blocks ?? parseLesson(lesson?.content);
+      blocks = lesson?.blocks?.map(block => block.title === exampleTitle && !Object.hasOwn(block.values, exampleLabel(1))
+        ? parseLesson(serializeLesson([block]) || exampleTitle)[0] : block) ?? parseLesson(lesson?.content);
       drawings = { ...lesson?.drawings };
       render();
     },

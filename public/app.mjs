@@ -4,7 +4,7 @@ import { setupAdmin } from './admin.mjs';
 import { searchText, setupClassroom, speakLesson } from './classroom.mjs';
 import { setupBoard } from './board.mjs';
 import { showDrawing } from './drawings.mjs';
-import { lessonSections, narration, solutions, splitLesson } from './lesson-sections.mjs';
+import { lessonDisplayLines, lessonSections, narration, solutions, splitLesson } from './lesson-sections.mjs';
 import { setupLessonEditor } from './lesson-editor.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -223,24 +223,26 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
     return item;
   };
   target.replaceChildren(...splitLesson(content).map(([title, ...lines]) => {
-    const section = node(title === 'Lời giảng' ? 'details' : 'section', '', 'lesson-block');
+    const section = node('section', '', 'lesson-block');
+    const voiceOnly = title === 'Lời giảng' || title === narration;
     const custom = title.startsWith('## ');
-    if (!custom && !Object.hasOwn(lessonSections, title)) {
+    if (!voiceOnly && !custom && !Object.hasOwn(lessonSections, title)) {
       for (const line of [title, ...lines]) if (line) section.append(markup('p', line));
       return section;
     }
-    section.append(node(title === 'Lời giảng' ? 'summary' : 'h3', custom ? title.slice(3) : title));
-    if (title === 'Lời giảng') {
-      const script = node('p', lines.join('\n'));
-      script.dataset.narration = '';
-      section.append(script);
-    }
-    const scriptIndex = ['Kiến thức cần nhớ', 'Ví dụ minh họa'].includes(title) ? lines.indexOf('• ' + narration) : -1;
+    if (!voiceOnly) section.append(node('h3', custom ? title.slice(3) : title));
     const answerIndex = title === 'Luyện tập' ? lines.indexOf('• ' + solutions) : -1;
-    const scriptLines = scriptIndex < 0 ? [] : lines.splice(scriptIndex);
     let list;
     let container = section;
-    for (const [index, line] of (title === 'Lời giảng' ? [] : lines).entries()) {
+    for (const [index, line] of lessonDisplayLines(title, lines).entries()) {
+      if (typeof line !== 'string') {
+        const controls = node('div', '', 'actions lesson-listen');
+        controls.append(button('Nghe ' + line.label, () => speakLesson(line.script, status)),
+          button('Dừng đọc', () => window.speechSynthesis?.cancel()));
+        section.append(controls);
+        list = null;
+        continue;
+      }
       if (index === answerIndex) {
         container = node('details', '', 'lesson-answers');
         container.append(node('summary', solutions));
@@ -277,17 +279,6 @@ function renderLessonContent(target, content, drawings = {}, formatted = {}) {
       showDrawing(figure, drawings[title]);
       section.append(figure);
       renderedFigures.add(title);
-    }
-    if (scriptLines.length) {
-      const box = node('aside', '', 'lesson-narration');
-      const script = node('div');
-      script.dataset.narration = '';
-      for (const line of scriptLines.slice(1)) script.append(markup('p', line));
-      const controls = node('div', '', 'actions');
-      controls.append(button('Nghe lời giảng', () => speakLesson(script.innerText, status)),
-        button('Dừng đọc', () => window.speechSynthesis?.cancel()));
-      box.append(node('h4', narration), script, controls);
-      section.append(box);
     }
     return section;
   }));

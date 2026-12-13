@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../src/worker.mjs';
-import { lessonBlock, parseLesson, serializeLesson, splitLesson } from '../public/lesson-sections.mjs';
+import { exampleTitle, lessonBlock, lessonDisplayLines, parseLesson, scriptLabel, serializeLesson, splitLesson } from '../public/lesson-sections.mjs';
 
 test('Source lessons stay private until the teacher approves the reviewed version', async t => {
   const sql = new DatabaseSync(':memory:');
@@ -39,8 +39,8 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   const source = 'Hai góc đối đỉnh bằng nhau.';
   const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', solution: 'Góc bằng $' + n + '^\\circ$.' });
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', essentials: source,
-    conceptScript: 'Em hãy chú ý đến hai tia đối nhau.', exampleScript: 'Em hãy xác định đúng cặp góc.',
-    examples: [problem(65), problem(90)],
+    conceptScript: 'Em hãy chú ý đến hai tia đối nhau.',
+    examples: [{ ...problem(65), script: 'Em hãy xác định đúng cặp góc.' }, { ...problem(90), script: 'Em có nhận ra góc vuông?' }],
     practice: { recognize: [1, 2, 3].map(problem), understand: [4, 5, 6].map(problem), apply: [7, 8, 9].map(problem) },
     homework: [15, 25, 35, 45].map(n => problem(n).question) };
   const calls = [];
@@ -74,7 +74,12 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   const blocks = parseLesson(draft.content);
   assert.equal(blocks[0].values['Kiến thức trọng tâm'], source);
   assert.equal(blocks[0].values['Lời giảng của giáo viên'], result.conceptScript);
-  assert.equal(blocks[1].values['Lời giảng của giáo viên'], result.exampleScript);
+  assert.equal(blocks[1].values[scriptLabel(1)], result.examples[0].script);
+  assert.equal(blocks[1].values[scriptLabel(2)], result.examples[1].script);
+  const display = splitLesson(draft.content).flatMap(([title, ...lines]) => lessonDisplayLines(title, lines));
+  assert.deepEqual(display.filter(item => item.script).map(item => item.script),
+    [result.conceptScript, result.examples[0].script, result.examples[1].script]);
+  assert.doesNotMatch(display.filter(item => typeof item === 'string').join(' '), /Em hãy|Em có|Lời giảng/);
   assert.equal(blocks[2].values['Nhận biết'].split('\n').length, 3);
   assert.match(blocks[2].values['Thông hiểu'], /^Bài 4\./);
   assert.match(blocks[2].values['Vận dụng'], /^Bài 7\./);
@@ -120,6 +125,23 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal((await call(teacher, remove, { id: 'published', revision: 0 })).status, 200);
   assert.equal((await call(student, 'lessons/published')).status, 404);
   assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(item => item.id === 'published'), false);
+});
+
+test('Separate earlier combined narration and keep unmarked scripts out of student text', () => {
+  const lines = ['• Đề bài và lời giải', 'Ví dụ 1. Tìm x', 'Ví dụ 2. Tìm y', '• Lời giảng của giáo viên'];
+  const old = [...lines, 'Ở ví dụ một, rút gọn. Còn ở ví dụ hai, em nhân chéo.'];
+  const display = lessonDisplayLines(exampleTitle, old);
+  assert.deepEqual(display.filter(item => item.script), [
+    { label: 'Ví dụ 1', script: 'Ở ví dụ một, rút gọn.' },
+    { label: 'Ví dụ 2', script: 'Còn ở ví dụ hai, em nhân chéo.' }
+  ]);
+  assert.deepEqual(lessonDisplayLines(exampleTitle, [...lines, 'Nghe chung']).at(-1),
+    { label: 'các ví dụ', script: 'Nghe chung' });
+  assert.deepEqual(lessonDisplayLines('Lời giảng', ['Đoạn cũ']), [{ label: 'lời giảng', script: 'Đoạn cũ' }]);
+  const block = lessonBlock(exampleTitle, old);
+  block.values['Ví dụ 3'] = 'Tìm z';
+  block.values[scriptLabel(3)] = 'Xem lại quy tắc.';
+  assert.deepEqual(parseLesson(serializeLesson([block])), [block]);
 });
 
 test('Editing individual sections preserves legacy content, custom headings and drawings', () => {

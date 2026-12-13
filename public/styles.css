@@ -221,9 +221,8 @@ dialog::backdrop { background: #101d3580; }
 
 #lesson-content .lesson-block, #preview-content .lesson-block, #lesson-exercise .lesson-block { margin-block: 18px; }
 .lesson-block summary { cursor: pointer; font-weight: 700; }
-.lesson-narration, .lesson-answers { margin: 14px 0; padding: 14px; background: #f4f7fe; border-left: 4px solid var(--blue); border-radius: 6px; }
-.lesson-narration h4:first-child { margin-top: 0; }
-.lesson-narration .actions { flex-wrap: wrap; margin-top: 10px; }
+.lesson-answers { margin: 14px 0; padding: 14px; background: #f4f7fe; border-left: 4px solid var(--blue); border-radius: 6px; }
+.lesson-listen { flex-wrap: wrap; margin: 10px 0 18px; }
 .lesson-answers summary { color: var(--blue); }
 .lesson-answers[open] summary { margin-bottom: 12px; }
 .lesson-block h4 { margin: 14px 0 5px; }

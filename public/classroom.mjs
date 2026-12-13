@@ -823,11 +823,6 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     const questions = await api('practice/start', { topic, level: Number(level) });
     if (current === generation) practice(el('practice-work'), questions, true);
   });
-  el('listen').onclick = () => {
-    const scripts = Array.from(el('lesson-content').querySelectorAll('[data-narration]'), item => item.innerText);
-    speakLesson(el('lesson-title').textContent + '. ' + (scripts.join('\n') || el('lesson-content').innerText), status);
-  };
-  el('stop-listening').onclick = () => window.speechSynthesis?.cancel();
   switchView('catalog');
 
   return {

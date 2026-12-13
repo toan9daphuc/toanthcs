@@ -1,6 +1,6 @@
 export const lessonSections = {
   'Kiến thức cần nhớ': 'Tóm tắt quy tắc, công thức, điều kiện áp dụng và lỗi thường gặp. Viết lời giảng bằng lời văn dễ nghe.',
-  'Ví dụ minh họa': 'Trình bày đề bài và từng bước giải. Lời giảng giải thích cách nhận dạng bài và lý do chọn phương pháp.',
+  'Ví dụ minh họa': 'Mỗi ví dụ có ô đề bài và lời giải, kèm ô lời giảng riêng. Học sinh chỉ nghe lời giảng khi bấm nút.',
   'Luyện tập': 'Chia bài tập theo ba mức độ. Học sinh có thể mở phần hướng dẫn sau khi tự làm.',
   'Bài tập về nhà': 'Giao bài tự luyện từ cơ bản đến nâng cao. Nêu rõ học sinh cần trình bày những gì.',
   'Thông tin bài học': 'Ghi môn học, lớp và thời lượng thực hiện theo số tiết.',
@@ -19,11 +19,72 @@ const activityHeadings = ['Khởi động', 'Hình thành kiến thức', 'Luy�
 export const splitLesson = content => content.split(/\r?\n(?:\r?\n)+/).map(block => block.split(/\r?\n/));
 
 export const narration = 'Lời giảng của giáo viên';
+export const exampleTitle = 'Ví dụ minh họa';
+export const exampleLabel = index => 'Ví dụ ' + index;
+export const scriptLabel = index => narration + ' – ' + exampleLabel(index);
+export function exampleValues(examples) {
+  const values = {};
+  examples.forEach(({ body, script }, i) => {
+    values[exampleLabel(i + 1)] = body;
+    values[scriptLabel(i + 1)] = script;
+  });
+  return values;
+}
+
+// Older lessons store all examples and their narration in two consecutive fields.
+function exampleFields(lines) {
+  const examples = [];
+  const numbered = new Map();
+  let active;
+  let shared = '';
+  let current;
+  for (const line of lines) {
+    if (line === '• Đề bài và lời giải') continue;
+    if (line === '• ' + narration) { current = 'shared'; continue; }
+    const heading = line.match(/^• Ví dụ (\d+)$/u);
+    const voice = line.match(/^• Lời giảng của giáo viên – Ví dụ (\d+)$/u);
+    if (heading || voice) {
+      const index = (heading || voice)[1];
+      if (!numbered.has(index)) {
+        const pair = { body: '', script: '' };
+        numbered.set(index, pair);
+        examples.push(pair);
+      }
+      active = numbered.get(index);
+      current = voice ? 'script' : 'body';
+      continue;
+    }
+    if (current === 'shared') {
+      shared += (shared ? '\n' : '') + line;
+      continue;
+    }
+    const legacy = line.match(/^Ví dụ (\d+)[.:)]\s*(.*)$/u);
+    if (legacy && current !== 'script' && current !== 'body') {
+      active = { body: legacy[2], script: '' };
+      examples.push(active);
+      continue;
+    }
+    if (!active) {
+      active = { body: '', script: '' };
+      examples.push(active);
+    }
+    const key = current || 'body';
+    active[key] += (active[key] ? '\n' : '') + line;
+  }
+  if (!examples.length) examples.push({ body: '', script: '' }, { body: '', script: '' });
+  if (shared) {
+    const chunks = shared.split(/(?<=[.!?])\s+(?=(?:còn |tiếp theo,? )?(?:ở |với |sang |trong )?ví dụ (?:thứ )?(?:hai|ba|bốn|năm|[2-9])(?:\s|[.,:]))/iu);
+    if (chunks.length === examples.length && examples.every(item => !item.script)) {
+      examples.forEach((example, i) => { example.script = chunks[i]; });
+    } else return { ...exampleValues(examples), [narration]: shared };
+  }
+  return exampleValues(examples);
+}
 export const practiceLevels = ['Nhận biết', 'Thông hiểu', 'Vận dụng'];
 export const solutions = 'Hướng dẫn và đáp án';
 const reviewFields = {
   'Kiến thức cần nhớ': ['Kiến thức trọng tâm', narration],
-  'Ví dụ minh họa': ['Đề bài và lời giải', narration],
+  [exampleTitle]: [],
   'Luyện tập': [...practiceLevels, solutions],
   'Bài tập về nhà': ['Bài tập tự luyện']
 };
@@ -39,6 +100,7 @@ function fieldsFor(title, lines) {
 const marker = (title, field) => title === 'Mục tiêu' ? '- ' + field + ':' : '• ' + field;
 
 export function lessonBlock(title, lines = []) {
+  if (title === exampleTitle) return { title, values: exampleFields(lines) };
   const fields = fieldsFor(title, lines);
   if (fields.length === 1) return { title, values: { [fields[0]]: lines.join('\n') } };
   const values = {};
@@ -65,6 +127,25 @@ export function parseLesson(content) {
     if (title.startsWith('## ')) return { ...lessonBlock('', lines), custom: title.slice(3) };
     return lessonBlock('', [title, ...lines]);
   });
+}
+
+// Scripts are passed to the speech controls, never rendered as lesson paragraphs.
+export function lessonDisplayLines(title, lines) {
+  const listen = (label, script) => script.trim() ? [{ label, script }] : [];
+  if (title === 'Lời giảng' || title === narration) return listen('lời giảng', lines.join('\n'));
+  if (title === exampleTitle) {
+    const fields = exampleFields(lines);
+    const result = [];
+    for (let i = 1; Object.hasOwn(fields, exampleLabel(i)); i++) {
+      const body = fields[exampleLabel(i)];
+      const script = fields[scriptLabel(i)];
+      if (body || script) result.push('• ' + exampleLabel(i), ...body.split('\n'), ...listen(exampleLabel(i), script));
+    }
+    if (fields[narration]) result.push(...listen('các ví dụ', fields[narration]));
+    return result;
+  }
+  const index = lines.indexOf('• ' + narration);
+  return index < 0 ? lines : [...lines.slice(0, index), ...listen(title, lines.slice(index + 1).join('\n'))];
 }
 
 export function serializeLesson(blocks, drawings = {}) {
