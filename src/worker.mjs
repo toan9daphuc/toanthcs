@@ -5,7 +5,7 @@ import { renderPaper } from './papers.mjs';
 import { validDrawingSet } from '../public/drawings.mjs';
 import { lessonDisplayLines, lessonSections, splitLesson } from '../public/lesson-sections.mjs';
 import { mathHtml } from './math.mjs';
-import { getGuidance, lessonWork, workHtml } from './lesson-work.mjs';
+import { getGuidance, lessonFeedback, lessonWork, workHtml } from './lesson-work.mjs';
 
 const encoder = new TextEncoder();
 const cookieName = 'toan7_session';
@@ -361,7 +361,7 @@ async function api(request, env, path, ctx) {
     return json({ ok: true });
   }
   const binaryUpload = path === '/api/teacher/documents/generate' || path === '/api/teacher/lessons/generate';
-  const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
+  const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|lessons\/[\w-]+\/pause|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
   const data = method === 'POST' && !binaryUpload ? await body(request, false, expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
@@ -409,14 +409,15 @@ async function api(request, env, path, ctx) {
   if (path === '/api/lessons' && method === 'GET') {
     const catalog = new URL(request.url).searchParams.get('catalog') === '1';
     const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, ${catalog ? '' : 'l.content,'}
-      l.volume, l.position, l.label, l.revision, l.teacher_id IS NOT NULL AS teacher_lesson, p.completed_at
+      l.volume, l.position, l.label, l.revision, l.teacher_id IS NOT NULL AS teacher_lesson, p.completed_at, r.updated_at AS paused_at
       FROM lessons l LEFT JOIN progress p ON p.lesson_id = l.id AND p.student_id = ?
+      LEFT JOIN lesson_resume r ON r.lesson_id = l.id AND r.student_id = ? AND r.revision = l.revision
       WHERE l.published = 1 AND l.deleted_at IS NULL
-      ORDER BY teacher_lesson DESC, l.position IS NULL, l.position, l.rowid`).bind(session.student_id).all();
+      ORDER BY teacher_lesson DESC, l.position IS NULL, l.position, l.rowid`).bind(session.student_id, session.student_id).all();
     if (!catalog) for (const lesson of results) lesson.content = lessonWork(lesson.content).content;
     return json(results);
   }
-  const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})(?:\/(submit|hint|solution))?$/);
+  const lessonDetail = path.match(/^\/api\/lessons\/([a-zA-Z0-9_-]{1,64})(?:\/(submit|hint|solution|pause))?$/);
   if (lessonDetail && method === (lessonDetail[2] ? 'POST' : 'GET')) {
     const [, id, action] = lessonDetail;
     const lesson = await db.prepare('SELECT content, drawings, revision FROM lessons WHERE id = ? AND published = 1 AND deleted_at IS NULL')
@@ -425,21 +426,50 @@ async function api(request, env, path, ctx) {
     const { content, tasks } = lessonWork(lesson.content);
     const params = [session.student_id, id, lesson.revision];
     if (!action) {
-      const { results } = tasks.length ? await db.prepare(`SELECT exercise, answer FROM lesson_submissions
+      const resume = await db.prepare(`SELECT position, drafts FROM lesson_resume
+        WHERE student_id = ? AND lesson_id = ? AND revision = ?`).bind(...params).first();
+      const drafts = resume ? JSON.parse(resume.drafts) : {};
+      const { results } = tasks.length ? await db.prepare(`SELECT exercise, answer, feedback FROM lesson_submissions
         WHERE student_id = ? AND lesson_id = ? AND revision = ?`).bind(...params).all() : { results: [] };
-      const submitted = new Map(results.map(row => [row.exercise, row.answer]));
+      const submitted = new Map(results.map(row => [row.exercise, row]));
       return json({ content, revision: lesson.revision, drawings: JSON.parse(lesson.drawings), formatted: lessonMarkup(content),
-        tasks: tasks.map(({ id, section, end }) => ({ id, section, end, answer: submitted.get(id) })) });
+        positionIndex: resume?.position,
+        tasks: tasks.map(({ id, section, end }) => {
+          const row = submitted.get(id);
+          return { id, section, end, answer: row?.answer, draft: drafts[id],
+            feedback: row?.feedback ? workHtml(row.feedback) : undefined };
+        }) });
     }
     if (lesson.revision !== data.revision) fail(409, 'Bài giảng đã thay đổi. Em hãy mở lại bài.');
+    if (action === 'pause') {
+      const { position, drafts } = data;
+      const ids = new Set(tasks.map(task => task.id));
+      if (!Number.isSafeInteger(position) || position < 0 || position > 50000 ||
+          !drafts || typeof drafts !== 'object' || Array.isArray(drafts) ||
+          Object.entries(drafts).some(([key, value]) => !ids.has(key) || typeof value !== 'string' || value.length > 5000)) {
+        fail(400, 'Vị trí học hoặc nội dung đang làm không hợp lệ.');
+      }
+      await db.prepare(`INSERT INTO lesson_resume (student_id, lesson_id, revision, position, drafts) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(student_id, lesson_id) DO UPDATE SET revision = excluded.revision, position = excluded.position,
+        drafts = excluded.drafts, updated_at = unixepoch()`).bind(...params, position, JSON.stringify(drafts)).run();
+      return json({ ok: true });
+    }
     const task = tasks.find(item => item.id === data.exercise);
     if (!task) fail(404, 'Không tìm thấy bài tập.');
     if (action === 'submit') {
       const answer = field(data, 'answer', 1, 5000);
       await db.prepare(`INSERT INTO lesson_submissions (student_id, lesson_id, revision, exercise, answer)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(student_id, lesson_id, revision, exercise)
-        DO UPDATE SET answer = excluded.answer, submitted_at = unixepoch()`).bind(...params, task.id, answer).run();
-      return json({ ok: true });
+        DO UPDATE SET answer = excluded.answer, feedback = NULL, submitted_at = unixepoch()`).bind(...params, task.id, answer).run();
+      await db.prepare(`UPDATE lesson_resume SET drafts = json_remove(drafts, ?)
+        WHERE student_id = ? AND lesson_id = ? AND revision = ?`).bind('$."' + task.id + '"', ...params).run();
+      const feedback = await lessonFeedback(task, answer, env.AI, async () => {
+        await limit(db, 'lesson-feedback:' + session.student_id, 50, 3600);
+        await limit(db, 'lesson-feedback:global', 1500, 3600);
+      });
+      await db.prepare(`UPDATE lesson_submissions SET feedback = ? WHERE student_id = ? AND lesson_id = ?
+        AND revision = ? AND exercise = ? AND answer = ?`).bind(feedback, ...params, task.id, answer).run();
+      return json({ ok: true, feedback: workHtml(feedback) });
     }
     if (action === 'solution' && !await db.prepare(`SELECT 1 FROM lesson_submissions
       WHERE student_id = ? AND lesson_id = ? AND revision = ? AND exercise = ?`).bind(...params, task.id).first()) {
@@ -455,7 +485,8 @@ async function api(request, env, path, ctx) {
     const [lesson] = await db.batch([
       db.prepare('SELECT id FROM lessons WHERE id = ? AND published = 1').bind(id),
       db.prepare(`INSERT OR IGNORE INTO progress (student_id, lesson_id)
-        SELECT ?, id FROM lessons WHERE id = ? AND published = 1`).bind(session.student_id, id)
+        SELECT ?, id FROM lessons WHERE id = ? AND published = 1`).bind(session.student_id, id),
+      db.prepare('DELETE FROM lesson_resume WHERE student_id = ? AND lesson_id = ?').bind(session.student_id, id)
     ]);
     if (!lesson.results.length) fail(404, 'Không tìm thấy bài học.');
     return json({ ok: true });

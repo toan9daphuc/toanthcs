@@ -162,7 +162,7 @@ async function loadLessons(background = false) {
   renderCatalog();
   if (!el('lesson-detail').hidden && selected) {
     const entry = lessons.find(lesson => lesson.id === selected.id);
-    if (entry) el('complete').hidden = Boolean(entry.completed_at);
+    if (entry) el('complete').hidden = Boolean(entry.completed_at && !entry.paused_at);
   }
 }
 function renderCatalog() {
@@ -180,16 +180,16 @@ function renderCatalog() {
   el('lesson-count').textContent = filtered.length + ' bài học, ôn tập và thực hành';
   el('lessons').replaceChildren(...Array.from(groups.entries(), ([heading, entries], index) => {
     const section = node('details', '', 'chapter');
-    section.open = index === 0 || Boolean(term);
+    section.open = index === 0 || Boolean(term) || entries.some(lesson => lesson.paused_at);
     section.append(node('summary', heading));
     for (const lesson of entries) {
       const row = node('div', '', 'course-row');
       const info = node('div');
       info.append(node('small', [lesson.teacher_lesson && lesson.volume && 'Tập ' + lesson.volume,
-        lesson.teacher_lesson && lesson.topic, lesson.label, lesson.completed_at && 'Đã hoàn thành'].filter(Boolean).join(' · ')),
+        lesson.teacher_lesson && lesson.topic, lesson.label, lesson.paused_at ? 'Đang học' : lesson.completed_at && 'Đã hoàn thành'].filter(Boolean).join(' · ')),
         node('strong', lesson.title));
-      const open = button('Mở bài');
-      open.setAttribute('aria-label', 'Mở ' + lesson.title);
+      const open = button(lesson.paused_at ? 'Học tiếp' : 'Mở bài', null, lesson.paused_at ? 'primary' : 'quiet');
+      open.setAttribute('aria-label', open.textContent + ' ' + lesson.title);
       open.onclick = queued(open, () => selectLesson(lesson));
       row.append(info, open);
       section.append(row);
@@ -202,18 +202,49 @@ async function selectLesson(lesson) {
   const current = session;
   const detail = await api('lessons/' + encodeURIComponent(lesson.id));
   if (session !== current || el('catalog').hidden) return;
-  selected = { ...lesson, ...detail };
+  selected = { ...lesson, ...detail, pending: new Set() };
   el('tutor').reset();
   el('answer').textContent = '';
   const exercise = classroom.lesson(lesson);
   renderLesson();
-  el('lesson-title').focus();
+  const resume = lessonAnchors()[detail.positionIndex];
+  if (resume) {
+    resume.scrollIntoView({ block: 'start' });
+    resume.querySelector('textarea:not([readonly])')?.focus({ preventScroll: true });
+  } else el('lesson-title').focus();
   await exercise;
+}
+function lessonAnchors() {
+  return [...el('lesson-content').querySelectorAll('.lesson-block > *')];
+}
+function updateLessonProgress() {
+  const tasks = selected?.tasks || [];
+  el('lesson-progress').textContent = tasks.length ? 'Đã nộp ' + tasks.filter(task => task.answer).length + '/' + tasks.length + ' câu' : '';
+}
+async function pauseLesson(explicit = false) {
+  const lesson = selected;
+  if (!lesson || el('lesson-detail').hidden) return;
+  if (lesson.pending.size) throw new Error('Em đợi hệ thống nhận xét xong trước khi rời bài nhé.');
+  const drafts = {};
+  for (const input of el('lesson-content').querySelectorAll('textarea[data-task]:not([readonly])')) {
+    if (input.value.trim()) drafts[input.dataset.task] = input.value;
+  }
+  if (!explicit && !Object.keys(drafts).length && !lesson.paused_at && !lesson.dirty) return;
+  const anchors = lessonAnchors();
+  const top = el('pause-lesson').closest('.lesson-controls').getBoundingClientRect().bottom;
+  const editing = anchors.findIndex(item => item.dataset.editing && item.getBoundingClientRect().bottom > top &&
+    item.getBoundingClientRect().top < innerHeight);
+  const position = editing >= 0 ? editing : anchors.findIndex(item => item.getBoundingClientRect().bottom > top + 5);
+  await api('lessons/' + encodeURIComponent(lesson.id) + '/pause', {
+    revision: lesson.revision, drafts, position: position < 0 ? Math.max(0, anchors.length - 1) : position
+  });
+  lesson.paused_at = Date.now();
 }
 function renderLesson() {
   el('lesson-title').textContent = selected.title;
   renderLessonContent(el('lesson-content'), selected.content, selected.drawings, selected.formatted, selected.tasks, selected);
-  el('complete').hidden = Boolean(selected.completed_at);
+  updateLessonProgress();
+  el('complete').hidden = Boolean(selected.completed_at && !selected.paused_at);
 }
 function exercisePanel(task, lesson) {
   const panel = node('div', '', 'exercise-panel');
@@ -222,7 +253,15 @@ function exercisePanel(task, lesson) {
   input.rows = 4;
   input.maxLength = 5000;
   input.placeholder = 'Trình bày các bước giải và kết quả…';
-  input.value = task.answer || '';
+  input.value = task.draft ?? task.answer ?? '';
+  if (lesson) {
+    input.dataset.task = task.id;
+    input.onfocus = () => {
+      for (const other of el('lesson-content').querySelectorAll('[data-editing]')) delete other.dataset.editing;
+      panel.dataset.editing = 'true';
+    };
+    input.oninput = () => { lesson.dirty = true; };
+  }
   label.append(input);
   const actions = node('div', '', 'actions');
   const hint = button('Gợi ý cách giải');
@@ -254,7 +293,9 @@ function exercisePanel(task, lesson) {
     return box;
   }
   actions.append(hint, submit, solution, retry);
-  panel.append(label, actions, notice);
+  const feedback = node('div', '', 'exercise-feedback');
+  feedback.setAttribute('aria-live', 'polite');
+  panel.append(label, actions, notice, feedback);
   help(hint, 'hint', 'Gợi ý');
   const key = help(solution, 'solution', 'Đáp án');
   function submitted(done) {
@@ -265,8 +306,14 @@ function exercisePanel(task, lesson) {
     solution.textContent = 'Xem đáp án';
     solution.setAttribute('aria-expanded', 'false');
     notice.textContent = done ? lesson ? 'Đã nộp bài. Em có thể xem đáp án để đối chiếu.' : 'Đã nộp thử. Bản xem trước không lưu bài làm.' : '';
+    feedback.hidden = !done || !task.feedback;
+    if (!feedback.hidden) {
+      const message = node('div');
+      message.innerHTML = task.feedback;
+      feedback.replaceChildren(node('strong', 'Nhận xét tham khảo'), message);
+    }
   }
-  submitted(Boolean(task.answer));
+  submitted(Boolean(task.answer) && task.draft === undefined);
   submit.onclick = queued(submit, async () => {
     const answer = input.value.trim();
     if (!answer) {
@@ -275,13 +322,22 @@ function exercisePanel(task, lesson) {
       return;
     }
     input.readOnly = true;
+    notice.textContent = 'Đang lưu bài và chuẩn bị nhận xét…';
     try {
-      if (lesson) await request('submit', { answer });
+      if (lesson) {
+        lesson.pending.add(task.id);
+        const result = await request('submit', { answer });
+        task.answer = answer;
+        task.feedback = result.feedback;
+        delete task.draft;
+        if (selected === lesson) updateLessonProgress();
+      }
       submitted(true);
     } catch (error) {
       input.readOnly = false;
+      notice.textContent = 'Chưa xác nhận được bài nộp. Em hãy thử lại.';
       throw error;
-    }
+    } finally { lesson?.pending.delete(task.id); }
   });
   retry.onclick = () => {
     submitted(false);
@@ -455,7 +511,7 @@ function restoreLessonDraft() {
   editLesson({ ...data, teacher_id: source?.teacher_id, published: source?.published });
 }
 const board = role === 'admin' ? null : setupBoard(el);
-const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board, loadLessons,
+const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board, loadLessons, pauseLesson,
   refreshDocuments: () => documents.load() };
 const lessonEditor = role === 'teacher' ? setupLessonEditor(tools) : null;
 const classroom = role === 'admin' ? null : setupClassroom(tools);
@@ -486,6 +542,12 @@ onSubmit('login-form', async (data, form) => {
   await openWorkspace(await api('session'));
 });
 el('logout').addEventListener('click', queued(el('logout'), async () => {
+  if (role === 'student') {
+    try { await pauseLesson(); }
+    catch (error) {
+      if (!window.confirm(error.message + ' Chưa lưu được phần đang làm. Em vẫn muốn đăng xuất?')) return;
+    }
+  }
   await api('logout', {});
   if (role === 'teacher') clearLessonDraft();
   show(null);
@@ -591,7 +653,17 @@ if (role === 'teacher') {
     status('Đã tạo tài khoản. Em có thể đăng nhập bằng mật khẩu vừa đặt.');
   });
   el('complete').addEventListener('click', queued(el('complete'), async () => {
-    await api('progress', { lesson_id: selected.id });
+    if (selected.pending.size) throw new Error('Em đợi nhận xét trước khi kết thúc bài nhé.');
+    if ([...el('lesson-content').querySelectorAll('textarea[data-task]:not([readonly])')].some(input => input.value.trim()) &&
+        !window.confirm('Còn bài đang làm chưa nộp. Kết thúc sẽ bỏ phần nháp. Em có muốn kết thúc không?')) return;
+    const lesson = selected;
+    await api('progress', { lesson_id: lesson.id });
+    if (selected !== lesson) return;
+    selected.paused_at = null;
+    selected.dirty = false;
+    for (const task of selected.tasks || []) delete task.draft;
+    selected.completed_at = true;
+    renderLesson();
     await loadLessons();
     status('Đã ghi nhận bài hoàn thành.');
   }));

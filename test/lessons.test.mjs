@@ -25,6 +25,7 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   }
   const db = {
     withSession: () => db,
+    batch: statements => statements.map(statement => statement.all()),
     prepare(query) {
       const statement = sql.prepare(query);
       return { bind: (...args) => ({
@@ -34,12 +35,12 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     }
   };
   const origin = 'https://example.test';
-  const call = (token, path, data) => worker.fetch(new Request(origin + '/api/' + path, {
+  const call = (token, path, data, AI) => worker.fetch(new Request(origin + '/api/' + path, {
     method: data === undefined ? 'GET' : 'POST',
     headers: { cookie: 'toan7_session=' + token, origin, ...(data instanceof FormData ? {} :
       { 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' }) },
     body: typeof data === 'string' || data instanceof FormData ? data : JSON.stringify(data)
-  }), { DB: db, GEMINI_API_KEY: 'test' });
+  }), { DB: db, GEMINI_API_KEY: 'test', AI });
   const source = 'Hai góc đối đỉnh bằng nhau.';
   const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', hint: 'Nhớ tính chất hai góc đối đỉnh.', solution: 'Góc bằng $' + n + '^\\circ$.' });
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', essentials: source,
@@ -121,19 +122,40 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.doesNotMatch(JSON.stringify(detail), /Hướng dẫn và đáp án|Nhớ tính chất/);
   assert.doesNotMatch(JSON.stringify(await (await call(student, 'lessons')).json()), /Nhớ tính chất/);
   const task = { revision: detail.revision, exercise: detail.tasks[0].id };
+  const paused = { revision: detail.revision, position: 17, drafts: { [task.exercise]: 'Nháp 1', [detail.tasks[1].id]: 'Nháp 2' } };
+  assert.equal((await call(student, path + '/pause', { ...paused, drafts: { wrong: 'x' } })).status, 400);
+  assert.equal((await call(student, path + '/pause', { ...paused, revision: 0 })).status, 409);
+  assert.equal((await call(student, path + '/pause', paused)).status, 200);
+  const resumed = await (await call(student, path)).json();
+  assert.equal(resumed.positionIndex, 17);
+  assert.equal(resumed.tasks[0].draft, 'Nháp 1');
+  assert.equal((await (await call(otherStudent, path)).json()).tasks[0].draft, undefined);
+  assert.ok((await (await call(student, 'lessons?catalog=1')).json())[0].paused_at);
   const solution = data => call(student, path + '/solution', data);
   assert.equal((await solution(task)).status, 403);
   assert.equal((await call(student, path + '/submit', { ...task, answer: '  ' })).status, 400);
   assert.match((await (await call(student, path + '/hint', task)).json()).html, /Nhớ tính chất/);
   assert.equal((await solution(task)).status, 403);
-  assert.equal((await call(student, path + '/submit', { ...task, answer: 'Bài giải' })).status, 200);
+  const ai = { run: async () => ({ response: { feedback: 'Em đã nhận diện góc. Kiểm tra lại dấu của $x$ nhé.' } }) };
+  const submission = await call(student, path + '/submit', { ...task, answer: 'Bài giải' }, ai);
+  assert.equal(submission.status, 200);
+  assert.match((await submission.json()).feedback, /Kiểm tra lại dấu.*<math>/);
+  const after = await (await call(student, path)).json();
+  assert.equal(after.tasks[0].draft, undefined);
+  assert.equal(after.tasks[1].draft, 'Nháp 2');
+  assert.match(after.tasks[0].feedback, /Kiểm tra lại dấu/);
   assert.match((await (await solution(task)).json()).html, /<math>/);
   assert.equal((await call(otherStudent, path + '/solution', task)).status, 403);
   assert.equal((await (await call(otherStudent, path)).json()).tasks[0].answer, undefined);
   assert.equal((await solution({ ...task, exercise: detail.tasks[9].id })).status, 403);
   assert.equal((await (await call(student, path)).json()).tasks[0].answer, 'Bài giải');
-  assert.equal((await call(student, path + '/submit', { ...task, answer: 'Sửa lại' })).status, 200);
+  const retry = await call(student, path + '/submit', { ...task, answer: 'Sửa lại' }, { run: async () => { throw new Error(); } });
+  assert.equal(retry.status, 200);
+  assert.match((await retry.json()).feedback, /Chưa có nhận xét chi tiết/);
   assert.equal((await (await call(student, path)).json()).tasks[0].answer, 'Sửa lại');
+  assert.equal((await call(student, 'progress', { lesson_id: draft.id })).status, 200);
+  assert.equal((await (await call(student, path)).json()).positionIndex, undefined);
+  assert.equal((await (await call(student, path)).json()).tasks[1].draft, undefined);
   assert.equal((await solution({ ...task, revision: 0 })).status, 409);
   assert.equal((await call(teacher, route, publish)).status, 409);
   assert.equal((await call(teacher, route, { ...draft, published: false, revision: 1 })).status, 200);

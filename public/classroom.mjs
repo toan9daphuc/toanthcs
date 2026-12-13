@@ -44,7 +44,7 @@ function examResult(result, teacher = false) {
     (result.ai_pending ? 'AI đang chấm tự luận' : 'Chờ chấm tự luận');
 }
 
-export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board, loadLessons }) {
+export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board, loadLessons, pauseLesson }) {
   let generation = 0;
 
   if (document.body.dataset.role === 'teacher') {
@@ -807,16 +807,22 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
   }
 
   for (const tab of document.querySelectorAll('[data-view]')) tab.onclick = queued(tab, async () => {
+    if (view === 'lesson-detail') await pauseLesson();
     switchView(tab.dataset.view);
     if (view === 'catalog') await loadLessons(true);
     if (view === 'practice') await loadPractice();
     if (view === 'exams') await loadExams();
   });
-  el('back-lessons').onclick = queued(el('back-lessons'), async () => {
-    switchView('catalog');
-    el('lesson-search').focus();
-    await loadLessons(true);
-  });
+  for (const id of ['back-lessons', 'pause-lesson']) {
+    el(id).onclick = queued(el(id), async () => {
+      const pause = id === 'pause-lesson';
+      await pauseLesson(pause);
+      switchView('catalog');
+      el('lesson-search').focus();
+      await loadLessons(true);
+      if (pause) status('Đã lưu vị trí và bài đang làm. Chọn Học tiếp để quay lại.');
+    });
+  }
   el('practice-topic').onchange = options;
   onSubmit('practice-form', async ({ topic, level }) => {
     const current = generation;

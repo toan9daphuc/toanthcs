@@ -77,6 +77,14 @@ button:disabled { opacity: .65; cursor: wait; }
 .lesson-tile:hover, .lesson-tile[aria-pressed=true] { border-color: var(--blue); background: #edf2fc; }
 .lesson-tile small { color: var(--muted); }
 .lesson-detail { margin-top: 22px; }
+.lesson-controls { position: sticky; top: 0; z-index: 2; background: white; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--border); }
+#pause-lesson { margin-left: auto; }
+#lesson-content .lesson-block > * { scroll-margin-top: 116px; }
+.exercise-feedback { background: #fff; padding: 12px; border-radius: 8px; border-left: 4px solid #27816a; }
+@media (max-width: 560px) {
+  #lesson-progress { order: 3; width: 100%; font-size: .9rem; }
+  .lesson-controls button { padding-inline: 9px; }
+}
 #lesson-content, #answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 #lesson-content { margin-bottom: 20px; }
 #tutor { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); }
