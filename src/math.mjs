@@ -20,7 +20,8 @@ const plainSource = String.raw`(?<![\p{L}\p{N}./\\])(?:` + [root, absolute, powe
   String.raw`)(?![\p{L}\p{N}/]|\.\d)`;
 const brace = String.raw`\{(?:[^{}\r\n]|\{[^{}\r\n]*\}){1,160}\}`;
 const explicitSource = String.raw`\$\$([^$\r\n]+)\$\$|\$([^$\r\n]+)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]|` +
-  '(\\\\(?:dfrac|tfrac|frac)\\s*' + brace + '\\s*' + brace + '|\\\\sqrt(?:\\[\\d+\\])?\\s*' + brace + ')';
+  '(\\\\(?:dfrac|tfrac|frac)\\s*' + brace + '\\s*' + brace +
+  '|\\\\(?:sqrt(?:\\[\\d+\\])?|widehat|hat)\\s*' + brace + ')';
 const pieces = new RegExp(explicitSource + '|' + plainSource, 'gu');
 
 function operand(value) {
