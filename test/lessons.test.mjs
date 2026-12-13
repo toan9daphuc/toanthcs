@@ -53,6 +53,13 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }] });
   });
   const route = 'teacher/lessons';
+  const ratio = 'Tìm các tỉ số bằng nhau rồi lập tỉ lệ thức: $15 : 20$; $\\frac{4}{5} : \\frac{3}{5}$; $0,24 : 0,32$.';
+  const legacy = 'Ví dụ minh họa\n• Đề bài và lời giải\nVí dụ 1. ' + ratio + '\nVí dụ 2. Tìm $x$.';
+  const preview = await (await call(teacher, route + '/preview', { title: 'Tỉ lệ thức', topic: 'Toán', content: legacy })).json();
+  assert.equal(preview.formatted[ratio]?.match(/<math>/g)?.length, 3);
+  assert.equal(preview.formatted[ratio].match(/<mfrac/g)?.length, 2);
+  assert.doesNotMatch(preview.formatted[ratio], /\$|\\frac/);
+  assert.match(preview.formatted['Tìm $x$.'], /<math>/);
   assert.equal((await call(student, route + '/generate', source)).status, 403);
   assert.equal((await call(teacher, route + '/generate', ' ')).status, 415);
   const files = (...sources) => {

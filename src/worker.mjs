@@ -3,7 +3,7 @@ import { assessmentRoutes } from './assessment.mjs';
 import { syncExam } from './exam-bank.mjs';
 import { renderPaper } from './papers.mjs';
 import { validDrawingSet } from '../public/drawings.mjs';
-import { lessonSections } from '../public/lesson-sections.mjs';
+import { lessonDisplayLines, lessonSections, splitLesson } from '../public/lesson-sections.mjs';
 import { mathHtml } from './math.mjs';
 import { getGuidance, lessonWork, workHtml } from './lesson-work.mjs';
 
@@ -310,7 +310,17 @@ async function content(db, path, method, data, teacher = null, reviewKey = null)
   fail(404, 'Không tìm thấy chức năng.');
 }
 function lessonMarkup(content) {
-  const lines = new Set(content.split(/\r?\n/).map(line => line.replace(/^(?:[-•]|\d+\.) /, '')));
+  // Format the same text the client displays after separating example titles and narration.
+  const lines = new Set();
+  for (const [title, ...body] of splitLesson(content)) {
+    if (!Object.hasOwn(lessonSections, title) && !title.startsWith('## ')) {
+      for (const line of [title, ...body]) lines.add(line);
+      continue;
+    }
+    for (const line of lessonDisplayLines(title, body)) {
+      if (typeof line === 'string') lines.add(line.replace(/^(?:[-•]|\d+\.) /, ''));
+    }
+  }
   return Object.fromEntries([...lines].flatMap(line => {
     const html = mathHtml(line);
     return html.includes('<math') ? [[line, html]] : [];
