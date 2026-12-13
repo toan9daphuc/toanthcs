@@ -178,7 +178,7 @@ select {
 .record-actions { justify-content: flex-end; gap: 4px; }
 #document-records .record-actions { flex-shrink: 0; }
 .record-actions button { min-height: 36px; padding: 4px 8px; font-size: .875rem; white-space: nowrap; }
-.record-actions .delete-action { color: #a5222c; background: #fff1f2; border-color: #f5cbd0; }
+.record-actions .delete-action, [data-delete-lesson] .delete-action { color: #a5222c; background: #fff1f2; border-color: #f5cbd0; }
 .paper-link { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 8px; border: 1px solid #dbe5f8; border-radius: 8px; font-weight: 650; font-size: .875rem; }
 @media (max-width: 560px) {
   .record-list li:has(> .record-actions) { flex-direction: column; align-items: flex-start; gap: 6px; }

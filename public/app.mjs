@@ -281,8 +281,28 @@ async function loadManagedLessons() {
   const current = session;
   const result = await api('teacher/lessons');
   if (current !== session) return;
-  lessons = result;
+  lessons = result.sort((a, b) => Number(Boolean(b.teacher_id)) - Number(Boolean(a.teacher_id)));
   renderManagedLessons();
+}
+function lessonDeleteButton(lesson) {
+  const control = button('Xóa bài giảng', null, 'quiet delete-action');
+  const state = lesson.published ? 'đã công bố' : 'bản nháp';
+  control.setAttribute('aria-label', 'Xóa bài giảng ' + lesson.title + ' (' + state + ')');
+  control.onclick = queued(control, async () => {
+    const warning = !lesson.teacher_id ? 'Đây là bài mẫu dùng chung. Bài sẽ bị xóa trên toàn hệ thống.' :
+      lesson.published ? 'Học sinh sẽ không còn xem được bài này.' : 'Bản nháp sẽ bị xóa khỏi danh sách của thầy cô.';
+    if (!window.confirm('Xóa bài giảng “' + lesson.title + '” (' + state + ')?\n' + lesson.topic + '\n' + warning)) return;
+    const current = session;
+    await api('teacher/lessons/delete', { id: lesson.id, revision: lesson.revision });
+    if (session !== current) return;
+    if (el('lesson-form').elements.id.value === lesson.id) {
+      editLesson();
+      clearLessonDraft();
+    }
+    await loadManagedLessons();
+    if (session === current) status('Đã xóa bài giảng “' + lesson.title + '”.');
+  });
+  return control;
 }
 function renderManagedLessons() {
   const query = searchText(el('manage-lesson-search').value);
@@ -295,13 +315,7 @@ function renderManagedLessons() {
       if (!lesson.published) el('preview-lesson').click();
     }));
     controls.append(button('Nhân bản', () => { editLesson({ ...lesson, id: '', published: false }, true); saveLessonDraft(); }));
-    if (lesson.teacher_id || lesson.id.startsWith('kntt7-bai-')) controls.append(deleteButton('lessons', lesson.id, 'bài giảng', async () => {
-      if (el('lesson-form').elements.id.value === lesson.id) {
-        editLesson();
-        clearLessonDraft();
-      }
-      await loadManagedLessons();
-    }));
+    if (lesson.teacher_id || lesson.id.startsWith('kntt7-bai-')) controls.append(lessonDeleteButton(lesson));
     return record(lesson.title, lesson.topic + (lesson.published ? ' · Đã công bố' : ' · Bản nháp') +
       (lesson.teacher_id ? '' : ' · Bài mẫu dùng chung'), controls);
   }));
@@ -312,6 +326,12 @@ function editLesson(lesson, focus = false) {
   form.reset();
   form.elements.id.value = lesson?.id || '';
   form.elements.revision.value = lesson?.id ? lesson.revision ?? '' : '';
+  const saved = lessons.find(item => item.id === lesson?.id && item.teacher_id);
+  for (const slot of document.querySelectorAll('[data-delete-lesson]')) {
+    slot.replaceChildren();
+    slot.hidden = !saved;
+    if (saved) slot.append(lessonDeleteButton({ ...saved, revision: Number(lesson.revision) }));
+  }
   el('shared-lesson-notice').hidden = !lesson?.id || Boolean(lesson.teacher_id);
   for (const key of ['title', 'topic', 'content', 'volume', 'position', 'label']) form.elements[key].value = lesson?.[key] ?? '';
   el('lesson-editor-title').textContent = lesson?.published ? 'Chỉnh sửa bài đã công bố' : lesson?.id ? 'Bản nháp' : 'Soạn bài mới';

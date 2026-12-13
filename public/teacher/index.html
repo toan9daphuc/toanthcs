@@ -83,13 +83,15 @@
 <p id="lesson-section-help" class="muted"></p>
 <div id="lesson-drawing-preview" hidden></div>
 <p class="muted">Thay đổi được giữ trong tab này. Lưu nháp để tiếp tục soạn sau hoặc xem trước để duyệt bài.</p>
-<div class="actions"><button id="save-lesson" class="quiet">Lưu nháp</button><button id="preview-lesson" type="button" class="primary">Xem trước và duyệt</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button></div>
+<div class="actions"><button id="save-lesson" class="quiet">Lưu nháp</button><button id="preview-lesson" type="button" class="primary">Xem trước và duyệt</button><button id="new-lesson" type="button" class="quiet" hidden>Tạo bài mới</button>
+<span data-delete-lesson hidden></span></div>
 </form>
 <section id="lesson-preview" class="preview" hidden>
 <p class="eyebrow">Bản xem trước của học sinh</p><h3 id="preview-title"></h3><div id="preview-content"></div>
 <label class="check"><input id="approve-lesson" type="checkbox"> Tôi đã kiểm tra nội dung, công thức và hình minh họa, đồng ý duyệt bản này.</label>
 <div class="actions"><button type="button" class="quiet" id="revise-lesson">Chỉnh sửa</button>
-<button type="button" class="primary" id="publish-lesson" disabled>Công bố cho học sinh</button></div>
+<button type="button" class="primary" id="publish-lesson" disabled>Công bố cho học sinh</button>
+<span data-delete-lesson hidden></span></div>
 </section>
 </div>
 <div><label>Tìm bài giảng<input id="manage-lesson-search" type="search"></label>

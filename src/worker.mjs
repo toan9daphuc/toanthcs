@@ -235,10 +235,16 @@ async function oversight(db, path, method, data) {
 }
 async function content(db, path, method, data, teacher = null, reviewKey = null) {
   if (path === '/api/admin/lessons/delete' && method === 'POST') {
+    const id = field(data, 'id', 1, 64);
+    const revision = data.revision ?? null;
+    if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) fail(400, 'Phiên bản bài giảng không hợp lệ.');
     const result = await db.prepare(`UPDATE lessons SET deleted_at = unixepoch(), published = 0, revision = revision + 1
-      WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR teacher_id = ? OR
+      WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR revision = ?) AND (? IS NULL OR teacher_id = ? OR
         (teacher_id IS NULL AND id GLOB 'kntt7-bai-*'))`)
-      .bind(field(data, 'id', 1, 64), teacher, teacher).run();
+      .bind(id, revision, revision, teacher, teacher).run();
+    if (!result.meta.changes && revision !== null && await db.prepare(
+      'SELECT id FROM lessons WHERE id = ? AND deleted_at IS NULL AND (teacher_id = ? OR teacher_id IS NULL)')
+      .bind(id, teacher).first()) fail(409, 'Bài giảng đã thay đổi. Hãy tải lại trang và kiểm tra trước khi xóa.');
     if (!result.meta.changes) fail(404, 'Không tìm thấy bài giảng có thể xóa.');
     return json({ ok: true });
   }

@@ -95,4 +95,17 @@ test('Source lessons stay private until the teacher approves the reviewed versio
   assert.equal((await call(teacher, route + '/generate', source)).status, 502);
   assert.deepEqual(calls[1], [{ text: source }]);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM lessons WHERE teacher_id = 't'").get().n, 1);
+  const remove = route + '/delete';
+  const target = { id: draft.id, revision: 2 };
+  assert.equal((await call(student, remove, target)).status, 403);
+  assert.equal((await call(teacher, remove, { ...target, revision: 0 })).status, 409);
+  assert.equal((await call(teacher, remove, target)).status, 200);
+  assert.equal((await (await call(teacher, route)).json()).some(item => item.id === draft.id), false);
+  assert.equal((await call(teacher, route, { ...draft, revision: 2 })).status, 404);
+  sql.exec(`INSERT INTO lessons (id, title, topic, content, teacher_id, published)
+    VALUES ('published', 'Góc đối đỉnh', 'Toán', 'Bài học', 't', 1);`);
+  assert.equal((await call(student, 'lessons/published')).status, 200);
+  assert.equal((await call(teacher, remove, { id: 'published', revision: 0 })).status, 200);
+  assert.equal((await call(student, 'lessons/published')).status, 404);
+  assert.equal((await (await call(student, 'lessons?catalog=1')).json()).some(item => item.id === 'published'), false);
 });
