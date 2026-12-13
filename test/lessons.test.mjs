@@ -54,6 +54,22 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }] });
   });
   const route = 'teacher/lessons';
+  const reviewFields = {
+    prompt: 'Cho các số $-3/5$ ; $0$ ; $\\sqrt{2}$ ; $\\sqrt{49}$ ; $0,(3)$ ; $-\\pi$.\nb) Tính $|-3/5|$.',
+    answer: 'Số hữu tỉ: -3/5; 0; căn(49); 0,(3). Số vô tỉ: căn(2); -pi.',
+    explanation: 'Ta có: $\\left|-\\dfrac{3}{5}\\right| = \\dfrac{3}{5}$.',
+    choice0: '$\\sqrt{2}$', note: '<b>Kiểm tra</b>'
+  };
+  const docPreview = 'teacher/documents/preview';
+  assert.equal((await call(student, docPreview, reviewFields)).status, 403);
+  const formattedFields = await (await call(teacher, docPreview, reviewFields)).json();
+  assert.equal(formattedFields.prompt.match(/<msqrt/g)?.length, 2);
+  assert.match(formattedFields.prompt, /<br>/);
+  assert.match(formattedFields.choice0, /<msqrt/);
+  assert.match(formattedFields.answer, /<msqrt/);
+  assert.match(formattedFields.answer, /π/);
+  assert.equal(formattedFields.explanation.match(/<mfrac/g)?.length, 2);
+  assert.doesNotMatch(Object.values(formattedFields).join(''), /\$|\\sqrt|\\dfrac|<b>/);
   const ratio = 'Tìm các tỉ số bằng nhau rồi lập tỉ lệ thức: $15 : 20$; $\\frac{4}{5} : \\frac{3}{5}$; $0,24 : 0,32$.';
   const legacy = 'Ví dụ minh họa\n• Đề bài và lời giải\nVí dụ 1. ' + ratio + '\nVí dụ 2. Tìm $x$.';
   const preview = await (await call(teacher, route + '/preview', { title: 'Tỉ lệ thức', topic: 'Toán', content: legacy })).json();

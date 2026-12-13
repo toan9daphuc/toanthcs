@@ -221,6 +221,12 @@ dialog::backdrop { background: #101d3580; }
 .document-review { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
 .document-editor { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr); gap: 18px; margin-block: 18px; }
 .document-editor fieldset { min-width: 0; }
+.document-math-field { min-width: 0; margin-block: 10px; }
+.document-math-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.document-math-header button { padding: 4px 12px; font-size: .875rem; }
+.document-math-preview { border: 1px solid var(--border); border-radius: 8px; background: #f8faff; padding: 12px; line-height: 1.9; overflow-wrap: anywhere; overflow-x: auto; }
+.document-math-preview math { font-size: 1.1em; }
+.document-math-field :is(input, textarea):not([hidden]) + .document-math-preview { margin-top: 8px; }
 .review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .review-list button { width: 100%; text-align: left; }
 .review-list [aria-pressed="true"] { background: #23458a; color: white; }

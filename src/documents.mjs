@@ -1,4 +1,5 @@
 import { validDrawingSet } from '../public/drawings.mjs';
+import { workHtml } from './lesson-work.mjs';
 import { lessonDraft, lessonInstructions, lessonSchema } from './lesson-source.mjs';
 import { maxFiles, maxTotal, maxText } from '../public/lesson-files.mjs';
 
@@ -273,6 +274,21 @@ export function documentRoutes({ json, fail, field, limit }) {
   }
 
   return async function documents(request, env, db, path, method, data, teacher) {
+    if (path === '/api/teacher/documents/preview' && method === 'POST') {
+      const limits = { prompt: 3500, answer: 3000, explanation: 6000, note: 600,
+        choice0: 300, choice1: 300, choice2: 300, choice3: 300 };
+      const formatted = {};
+      for (const [key, max] of Object.entries(limits)) {
+        if (!Object.hasOwn(data, key)) continue;
+        let value = field(data, key, 0, max);
+        if (key === 'answer') {
+          value = value.replace(/(?<![\p{L}\\])căn(?=\s*\()/gu, '√')
+            .replace(/(?<![\p{L}\\])pi(?!\p{L})/gu, 'π');
+        }
+        formatted[key] = workHtml(value);
+      }
+      return json(formatted);
+    }
     if (path === '/api/teacher/lessons/generate' && method === 'POST') return generate(request, env, db, teacher, true);
     if (path === '/api/teacher/documents/generate' && method === 'POST') return generate(request, env, db, teacher);
     if (path === '/api/teacher/documents' && method === 'GET') {

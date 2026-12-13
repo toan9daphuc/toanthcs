@@ -15,6 +15,79 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   let metadataDirty = false;
   let generation = 0;
 
+  const reviewFields = ['prompt', 'choice0', 'choice1', 'choice2', 'choice3', 'answer', 'explanation', 'note'];
+  const previews = new Map();
+  let previewVersion = 0;
+  let previewTimer;
+  function setEditing(field, editing) {
+    field.toggle.hidden = !field.input.value.trim();
+    field.input.hidden = !editing;
+    field.toggle.textContent = editing ? 'Xong' : 'Sửa';
+    field.toggle.setAttribute('aria-expanded', String(editing));
+    field.toggle.setAttribute('aria-label', (editing ? 'Xong · ' : 'Sửa · ') + field.title);
+  }
+  for (const key of reviewFields) {
+    const input = form.elements[key];
+    const label = input.closest('label');
+    const title = label.textContent.trim();
+    const wrapper = node('div', '', 'document-math-field');
+    const header = node('div', '', 'document-math-header');
+    const toggle = button('Sửa');
+    const preview = node('div', '', 'document-math-preview');
+    input.id = 'document-field-' + key;
+    label.htmlFor = input.id;
+    toggle.setAttribute('aria-controls', input.id);
+    label.before(wrapper);
+    header.append(label, toggle);
+    wrapper.append(header, input, preview);
+    const field = { input, toggle, preview, title };
+    previews.set(key, field);
+    toggle.onclick = () => {
+      const opening = input.hidden;
+      setEditing(field, opening);
+      if (opening) input.focus();
+      else refreshPreview();
+    };
+    input.addEventListener('invalid', () => setEditing(field, true));
+    input.addEventListener('input', () => {
+      toggle.hidden = !input.value.trim();
+      previewVersion++;
+      clearTimeout(previewTimer);
+      preview.textContent = 'Đang cập nhật…';
+      preview.hidden = false;
+      previewTimer = setTimeout(refreshPreview, 350);
+    });
+  }
+  async function refreshPreview(reset = false) {
+    clearTimeout(previewTimer);
+    const version = ++previewVersion;
+    const values = {};
+    for (const [key, field] of previews) {
+      values[key] = field.input.value;
+      if (reset) {
+        setEditing(field, !values[key].trim());
+        field.preview.hidden = !values[key].trim();
+        field.preview.textContent = 'Đang hiển thị…';
+      }
+    }
+    try {
+      const formatted = await api(base + '/preview', values, 12000);
+      if (version !== previewVersion) return;
+      for (const [key, field] of previews) {
+        field.preview.innerHTML = formatted[key] || '';
+        field.preview.hidden = !formatted[key];
+        if (!formatted[key]) setEditing(field, true);
+      }
+    } catch {
+      if (version !== previewVersion) return;
+      for (const field of previews.values()) {
+        setEditing(field, true);
+        field.preview.hidden = true;
+      }
+      status('Chưa tải được bản xem trước. Nội dung gốc vẫn được giữ trong ô sửa.', 'error');
+    }
+  }
+
   function updateControls() {
     if (!draft) return;
     const locked = busy || Boolean(draft.exam_id);
@@ -53,6 +126,7 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
       form.elements[key].value = question[key];
     }
     for (let index = 0; index < 4; index++) form.elements['choice' + index].value = question.choices[index] || '';
+    refreshPreview(true);
     updateControls();
   }
 
@@ -132,6 +206,9 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
   }
 
   function clearDraft() {
+    previewVersion++;
+    clearTimeout(previewTimer);
+    for (const field of previews.values()) field.preview.replaceChildren();
     draft = null;
     dirty = false;
     metadataDirty = false;
