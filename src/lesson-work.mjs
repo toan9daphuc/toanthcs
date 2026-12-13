@@ -54,7 +54,17 @@ export function lessonWork(content) {
   return { content: sections.map(lines => lines.join('\n')).join('\n\n'), tasks };
 }
 
-export const workHtml = text => text.split('\n').map(mathHtml).join('<br>');
+// A single backslash in AI JSON turns \frac into a form feed + "rac",
+// and \neq into a newline + "eq". Recover only known commands inside math.
+const mathSpans = /\$\$[\s\S]+?\$\$|\$[^$]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/g;
+const escapedCommands = /(?:\frac|\n(?:eq|e|ot|abla|otin)|\r(?:ight|angle|ho)|\t(?:imes|ext|frac|an|heta|riangle|o)|[\b](?:eta|egin|ar|ig|oxed|inom))(?![a-zA-Z])/g;
+const escapeLetters = { '\f': 'f', '\n': 'n', '\r': 'r', '\t': 't', '\b': 'b' };
+export function normalizeWorkMath(text) {
+  return text.replace(mathSpans, span => span.replace(escapedCommands, command =>
+    '\\' + escapeLetters[command[0]] + command.slice(1)));
+}
+
+export const workHtml = text => normalizeWorkMath(text).split('\n').map(mathHtml).join('<br>');
 
 const feedbackInstructions = [
   'Em là trợ giảng Toán THCS. Viết nhận xét ngắn, thân thiện bằng tiếng Việt, gọi học sinh là em.',
@@ -62,7 +72,8 @@ const feedbackInstructions = [
   'Tự kiểm tra phép tính, tôn trọng lời giải tương đương. Không cho điểm. Không tiết lộ đáp số hoặc giải thay.',
   'Trả JSON có trường feedback gồm 2–3 câu ngắn. Động viên bằng một điểm cụ thể học sinh đã làm được nếu có.',
   'Nếu có lỗi chắc chắn, chỉ rõ bước sai đầu tiên và gợi ý cách tự sửa. Nếu đúng, khen và gợi cách kiểm tra.',
-  'Nếu thiếu bước hoặc không đủ căn cứ, nói rõ cần bổ sung gì, không suy đoán đúng sai. Dùng $ cho công thức.'
+  'Nếu thiếu bước hoặc không đủ căn cứ, nói rõ cần bổ sung gì, không suy đoán đúng sai. Dùng $ cho công thức.',
+  'Trong JSON, viết hai dấu gạch chéo ngược cho mỗi lệnh LaTeX, ví dụ "$\\\\frac{a}{b}$", "$a \\\\neq b$".'
 ].join(' ');
 
 export async function lessonFeedback(task, answer, ai, reserve) {
@@ -80,7 +91,7 @@ export async function lessonFeedback(task, answer, ai, reserve) {
     }), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error()), 15000); })]);
     const raw = response.choices?.[0]?.message?.content ?? response.response ?? response;
     const { feedback } = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (typeof feedback === 'string' && feedback.trim() && feedback.length <= 800) return feedback.trim();
+    if (typeof feedback === 'string' && feedback.trim() && feedback.length <= 800) return normalizeWorkMath(feedback.trim());
   } catch {
     // Feedback is optional and must never prevent submission.
   } finally { clearTimeout(timer); }
