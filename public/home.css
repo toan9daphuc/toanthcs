@@ -4,9 +4,9 @@ body { margin: 0; background: #f4f7fc; color: #142948; font: 1rem/1.45 "Segoe UI
 header { background: #101d35; color: white; }
 header div { display: flex; align-items: center; gap: 12px; height: 72px; font-size: 1.18rem; font-weight: 700; }
 header span { color: #ffcf63; font: bold 2.3rem Georgia, serif; }
-main { padding-block: clamp(42px, 11vh, 120px); text-align: center; }
+main { padding-block: clamp(28px, 6vh, 80px); text-align: center; }
 h1 { font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.04em; margin: 0; line-height: 1.18; }
-p { font-size: clamp(1rem, 2.4vw, 1.25rem); margin: 12px 0 clamp(28px, 5vh, 50px); color: #50627c; }
+p { font-size: clamp(1rem, 2.4vw, 1.25rem); margin: 12px 0 20px; color: #50627c; }
 nav { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 a {
   --ink: #244c9c;
@@ -14,7 +14,7 @@ a {
   box-shadow: 0 8px 28px #10295112, 0 0 0 1px #16376813; overflow: hidden;
 }
 a + a { --ink: #086865; }
-svg {
+nav svg {
   display: block; width: 100%; fill: none; stroke: white; stroke-width: 3; stroke-linejoin: round;
   background-color: var(--ink); background-size: 24px 24px;
   background-image: linear-gradient(#ffffff0c 1px, transparent 1px), linear-gradient(90deg,#ffffff0c 1px,transparent 1px);
@@ -29,6 +29,24 @@ a:hover, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
   header div { height: 58px; }
   main { padding-block: 30px; }
   nav { grid-template-columns: 1fr; max-width: 420px; margin: auto; gap: 20px; }
-  svg { height: clamp(98px, 19vh, 146px); }
+  nav svg { height: clamp(98px, 19vh, 146px); }
   a span { padding-block: 14px; }
 }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; border-radius: 12px; font-weight: 650; padding: 12px 18px; }
+#ask, .send { background: #142948; color: white; }
+#ask { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 28px; font-size: clamp(1rem, 3vw, 1.15rem); }
+#ask svg { width: 23px; stroke: currentColor; stroke-width: 1.7; fill: none; }
+#ask small { background: #ffda83; color: #142948; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+button:hover { filter: brightness(1.25); }
+dialog { width: min(92%, 590px); padding: clamp(18px, 4vw, 32px); border: 0; border-radius: 20px; color: inherit; text-align: left; }
+dialog::backdrop { background: #08183099; }
+dialog h2 { margin: 0; font-size: 1.4rem; }
+dialog p { font-size: 1rem; }
+.close { float: right; padding: 0; width: 36px; height: 36px; font-size: 1.4rem; }
+label { font-weight: 650; }
+textarea { display: block; width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; border: 1px solid #8294ad; resize: vertical; }
+.examples { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 18px; }
+.examples button { background: #edf3ff; color: #244c9c; font-size: .9rem; padding: 7px 10px; }
+.examples button:hover { filter: none; background: #dae7ff; }
+#reply:not(:empty) { padding: 16px; background: #edf8f5; border-radius: 12px; margin-top: 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
