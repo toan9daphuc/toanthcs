@@ -326,22 +326,36 @@ function lessonMarkup(content) {
     return html.includes('<math') ? [[line, html]] : [];
   }));
 }
+function tutorEnabled(env) {
+  return Boolean(env.OPENAI_API_KEY || (env.WORKERS_TUTOR === '1' && env.AI));
+}
 async function askTutor(db, env, studentId, data) {
-  if (!env.OPENAI_API_KEY) fail(503, 'Giáo viên AI chưa được bật.');
+  if (!tutorEnabled(env)) fail(503, 'Giáo viên AI chưa được bật.');
   const id = field(data, 'lesson_id', 1, 64);
   const question = field(data, 'question', 1, 1000);
   const lesson = await db.prepare('SELECT title, content FROM lessons WHERE id = ? AND published = 1').bind(id).first();
   if (!lesson) fail(404, 'Không tìm thấy bài học.');
   await limit(db, 'tutor:' + studentId, 12, 3600);
   await limit(db, 'tutor:global', 300, 3600);
+  const instructions = 'Bạn là giáo viên Toán lớp 7. Trả lời bằng tiếng Việt, bám sát câu hỏi Toán, ưu tiên gợi ý từng bước. Nếu câu hỏi ngoài phạm vi, mời học sinh hỏi về bài Toán.';
+  const input = 'Bài học: ' + lesson.title + '\n' + lessonWork(lesson.content).content + '\n\nCâu hỏi: ' + question;
+  if (!env.OPENAI_API_KEY) {
+    const result = await env.AI.run('@cf/openai/gpt-oss-20b', {
+      messages: [{ role: 'system', content: instructions + ' Chỉ dùng văn bản thuần và ký hiệu Unicode, không dùng Markdown hay LaTeX.' },
+        { role: 'user', content: input }],
+      max_tokens: 1600, temperature: 0.2
+    }).catch(() => null);
+    const answer = result?.choices?.[0]?.message?.content ?? result?.response;
+    if (typeof answer !== 'string' || !answer.trim()) fail(503, 'Giáo viên AI đang bận. Em hãy thử lại sau.');
+    return json({ answer });
+  }
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       model: env.OPENAI_MODEL || 'gpt-4.1-mini', max_output_tokens: 500, store: false,
-      instructions: 'Bạn là giáo viên Toán lớp 7. Trả lời bằng tiếng Việt, bám sát câu hỏi Toán, ưu tiên gợi ý từng bước. Nếu câu hỏi ngoài phạm vi, mời học sinh hỏi về bài Toán.',
-      input: 'Bài học: ' + lesson.title + '\n' + lessonWork(lesson.content).content + '\n\nCâu hỏi: ' + question
+      instructions, input
     })
   }).catch(() => null);
   if (!response?.ok) fail(response?.status === 429 ? 429 : 502, 'Giáo viên AI đang bận. Em hãy thử lại sau.');
@@ -383,7 +397,7 @@ async function api(request, env, path, ctx) {
   if (path === '/api/session' && method === 'GET') return json({
     role: session.role, name: session.name, class_name: session.class_name,
     ...(session.teacher_id ? { teacher_id: session.teacher_id } : {}),
-    tutor_enabled: session.role === 'student' && Boolean(env.OPENAI_API_KEY)
+    tutor_enabled: session.role === 'student' && tutorEnabled(env)
   });
   const paper = path.match(/^\/api\/papers\/([a-z0-9-]{1,64})\/(exam|key|matrix)$/);
   if (paper && method === 'GET') {
