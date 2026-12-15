@@ -18,6 +18,10 @@ for (const dir of ['public', 'src']) {
     const path = out + '/' + dir + '/' + file;
     const source = read(path);
     const adapted = source.replaceAll('Toán 7', 'Toán ' + grade).replaceAll('lớp 7', 'lớp ' + grade)
+      .replace(/<a data-grade="([89])" [^>]+>Khối \1<\/a>/g, (link, target) => target === grade
+        ? '<span data-grade="' + grade + '" aria-current="page">Khối ' + grade + '</span>' : link)
+      .replace('<span data-grade="7" aria-current="page">Khối 7</span>',
+        '<a data-grade="7" href="https://toanthayphuc.com/teacher/" target="_blank" rel="noopener">Khối 7</a>')
       .replace('class="brand" href="/"', 'class="brand" href="https://toanthayphuc.com/"')
       .replaceAll('href="/toan7/"', 'href="/"')
       .replaceAll('Lớp 7', 'Lớp ' + grade).replaceAll('kntt7-', 'toan' + grade + '-').replaceAll('toan7_session', 'toan' + grade + '_session')

@@ -24,6 +24,22 @@ body { margin: 0; }
 }
 .masthead a { color: inherit; text-decoration: none; }
 .masthead a:hover { text-decoration: underline; }
+.grade-switch {
+  justify-content: center; flex-wrap: wrap; gap: 10px; padding: 12px;
+  background: white; border-bottom: 1px solid var(--border);
+}
+.grade-switch [data-grade] {
+  padding: 9px 18px; border-radius: 9px; font-weight: 650;
+  background: #edf2fc; color: #183b7f; text-decoration: none;
+}
+.grade-switch a:hover, .grade-switch a:focus-visible { outline: 2px solid var(--blue); }
+.grade-switch [aria-current] { color: white; background: var(--blue); }
+.grade-switch [aria-current]::before { content: "✓ "; }
+.grade-switch small { color: var(--muted); }
+@media (max-width: 680px) {
+  .grade-switch strong, .grade-switch small { flex-basis: 100%; text-align: center; }
+  .grade-switch [data-grade] { padding: 10px 13px; }
+}
 .brand { font-size: 1.08rem; font-weight: 750; }
 .brand small { display: block; font-size: .76rem; color: #cfdbff; }
 .sigil { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #cfdbff; color: var(--navy); font: 700 29px Georgia, serif; }
