@@ -114,6 +114,7 @@ function show(value) {
   if (!session) {
     classroom?.reset();
     admin?.reset();
+      if (role === 'admin') el('admin-password').reset();
     documents?.reset();
     el('login-form').reset();
     selected = null;
@@ -536,6 +537,15 @@ for (const item of panelButtons) {
   }) : () => showPanel(item.dataset.panel);
 }
 if (panelButtons.length) showPanel(panelButtons[0].dataset.panel);
+if (role === 'admin') {
+  onSubmit('admin-password', async data => {
+    await api('admin/password', data);
+    show(null);
+    showPanel('teachers-panel');
+    el('login-form').querySelector('input').focus();
+    status('Đã đổi mật khẩu quản trị. Vui lòng đăng nhập bằng mật khẩu mới.');
+  });
+}
 onSubmit('login-form', async (data, form) => {
   await api(role === 'student' ? 'login' : role + '/login', data);
   form.reset();

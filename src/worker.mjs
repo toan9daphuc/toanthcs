@@ -89,6 +89,35 @@ async function limit(db, key, max, period) {
     window = excluded.window RETURNING hits`).bind(key, window).first();
   if (row.hits > max) fail(429, 'Quá nhiều lượt thử. Vui lòng thử lại sau.');
 }
+async function verifyAdmin(db, env, password) {
+  const { salt, password_hash } = await db.prepare('SELECT salt, password_hash FROM admin_password WHERE id = 1').first();
+  if (password_hash === null && !env.ADMIN_PASSWORD) fail(503, 'Chưa cấu hình mật khẩu quản trị.');
+  const valid = password_hash === null ? await equal(password, env.ADMIN_PASSWORD)
+    : await equal(await passwordHash(password, salt), password_hash);
+  return { valid, salt };
+}
+async function changeAdminPassword(request, env, db, data) {
+  const current = field(data, 'current', 1, 128, false);
+  const password = field(data, 'password', 1, 128, false);
+  if (Array.from(password.trim()).length < 15) fail(400, 'Mật khẩu mới cần ít nhất 15 ký tự, không tính khoảng trắng ở hai đầu.');
+  if (password !== data.confirm) fail(400, 'Hai lần nhập mật khẩu mới chưa khớp.');
+  if (password === current) fail(400, 'Hãy chọn mật khẩu khác mật khẩu hiện tại.');
+  await limit(db, 'admin-change', 8, 300);
+  const verified = await verifyAdmin(db, env, current);
+  if (!verified.valid) fail(403, 'Mật khẩu hiện tại chưa đúng.');
+  const [salt, hash] = await newPassword(data);
+  const [updated] = await db.batch([
+    db.prepare(`UPDATE admin_password SET salt = ?, password_hash = ?
+      WHERE id = 1 AND salt IS ? AND EXISTS (
+        SELECT 1 FROM sessions WHERE token_hash = ? AND role = 'admin' AND expires_at > ?
+      )`).bind(salt, hash, verified.salt, await sessionHash(request), now()),
+    db.prepare(`DELETE FROM sessions WHERE role = 'admin' AND EXISTS (
+      SELECT 1 FROM admin_password WHERE id = 1 AND salt = ?
+    )`).bind(salt)
+  ]);
+  if (!updated.meta.changes) fail(401, 'Phiên đã hết hạn. Vui lòng đăng nhập lại.');
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, '', 0) });
+}
 async function login(request, env, db, data, role) {
   const username = role === 'admin' ? 'admin' : field(data, 'username', 3, 32).toLowerCase();
   const password = field(data, 'password', 1, 128, false);
@@ -99,8 +128,8 @@ async function login(request, env, db, data, role) {
   const account = role === 'admin' ? null
     : await db.prepare('SELECT * FROM ' + table + ' WHERE username = ?').bind(username).first();
   if (account || role === 'admin') await limit(db, 'login-account:' + (account?.id || role), 12, 300);
-  if (role === 'admin' && !env.ADMIN_PASSWORD) fail(503, 'Chưa cấu hình mật khẩu quản trị.');
-  const valid = role === 'admin' ? await equal(password, env.ADMIN_PASSWORD)
+  const admin = role === 'admin' ? await verifyAdmin(db, env, password) : null;
+  const valid = admin ? admin.valid
     : await equal(await passwordHash(password, account?.salt || 'missing-account'), account?.password_hash || '');
   if (!valid || (role !== 'admin' && !account?.active)) fail(401, 'Thông tin đăng nhập không hợp lệ.');
   const old = await sessionHash(request);
@@ -110,9 +139,9 @@ async function login(request, env, db, data, role) {
     db.prepare(`INSERT INTO sessions (token_hash, role, student_id, expires_at, teacher_id)
       SELECT ?, ?, ?, ?, ? ${account ? `WHERE EXISTS (
         SELECT 1 FROM ${table} WHERE id = ? AND active = 1 AND password_hash = ?
-      )` : ''}`)
+      )` : 'WHERE EXISTS (SELECT 1 FROM admin_password WHERE id = 1 AND salt IS ?)'}`)
       .bind(await digest(token), role, role === 'student' ? account.id : null, now() + sessionLife,
-        role === 'teacher' ? account.id : null, ...(account ? [account.id, account.password_hash] : []))
+        role === 'teacher' ? account.id : null, ...(account ? [account.id, account.password_hash] : [admin.salt]))
   ];
   if (old) operations.unshift(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(old));
   const results = await db.batch(operations);
@@ -407,6 +436,7 @@ async function api(request, env, path, ctx) {
   }
   if (path.startsWith('/api/admin/')) {
     if (session.role !== 'admin') fail(403, 'Chức năng dành cho quản trị viên.');
+    if (path === '/api/admin/password' && method === 'POST') return changeAdminPassword(request, env, db, data);
     return await accounts(db, path, method, data) ?? await oversight(db, path, method, data) ??
       await assessment.manage(db, path, method, data) ?? content(db, path, method, data);
   }

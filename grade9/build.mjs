@@ -74,4 +74,7 @@ const narration = read('grade9/narration.sql');
 db.exec(narration);
 assert.equal(db.prepare("SELECT count(*) AS n FROM lessons WHERE content LIKE '%Lời giảng%'").get().n, position);
 writeFileSync(out + '/migrations/0003_narration.sql', narration);
+const adminPassword = read('migrations/0017_admin_password.sql');
+db.exec(adminPassword);
+writeFileSync(out + '/migrations/0004_admin_password.sql', adminPassword);
 db.close();

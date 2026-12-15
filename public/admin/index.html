@@ -31,7 +31,18 @@
 <button type="button" class="quiet" data-panel="teachers-panel">Giáo viên</button>
 <button type="button" class="quiet" data-panel="students-panel">Học sinh</button>
 <button type="button" class="quiet" data-panel="content-panel">Nội dung và kết quả</button>
+<button type="button" class="quiet" data-panel="password-panel">Đổi mật khẩu</button>
 </div>
+<section id="password-panel" class="panel workspace-panel" data-workspace-panel hidden>
+<h2>Đổi mật khẩu quản trị Toán 7</h2>
+<p>Chọn một cụm từ dễ nhớ gồm ít nhất 15 ký tự. Sau khi lưu, mọi phiên quản trị trên trang này sẽ đăng xuất.</p>
+<form id="admin-password">
+<label>Mật khẩu hiện tại<input name="current" type="password" required maxlength="128" autocomplete="current-password"></label>
+<label>Mật khẩu mới<input name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+<label>Nhập lại mật khẩu mới<input name="confirm" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+<button type="submit" class="primary">Lưu mật khẩu mới</button>
+</form>
+</section>
 <section id="teachers-panel" class="panel workspace-panel" data-workspace-panel >
 <h2>Tài khoản giáo viên</h2>
 <div class="admin-grid">
