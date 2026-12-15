@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:6": "node grade9/build.mjs 6",
+    "dev:6": "node grade9/build.mjs 6 && wrangler d1 migrations apply DB --local -c wrangler.6.jsonc && wrangler dev -c wrangler.6.jsonc",
+    "deploy:6": "node grade9/build.mjs 6 && wrangler deploy -c wrangler.6.jsonc",
     "build:8": "node grade9/build.mjs 8",
     "dev:8": "node grade9/build.mjs 8 && wrangler d1 migrations apply DB --local -c wrangler.8.jsonc && wrangler dev -c wrangler.8.jsonc",
     "deploy:8": "node grade9/build.mjs 8 && wrangler deploy -c wrangler.8.jsonc",

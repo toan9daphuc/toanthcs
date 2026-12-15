@@ -1,0 +1,24 @@
+# Giữa kỳ I
+Số liền sau 999 là số nào?|1000|998|1001|990|Cộng 1 vào 999 được 1000.
+Giá trị của 2⁵ là bao nhiêu?|10|32|25|16|Nhân năm thừa số 2 được 32.
+Số nào chia hết cho 9?|125|232|234|236|Tổng các chữ số của 234 bằng 9.
+Số nào là số nguyên tố?|1|9|15|17|17 chỉ có hai ước dương là 1 và 17.
+Ước chung lớn nhất của 18 và 30 bằng bao nhiêu?|3|6|9|12|18 = 2 × 3² và 30 = 2 × 3 × 5 nên ƯCLN là 6.
+# Cuối kỳ I
+Số đối của −12 là số nào?|−12|12|0|1|12 và −12 có tổng bằng 0.
+Tính (−4) × 7.|28|−11|−28|3|Hai thừa số khác dấu nên tích bằng −28.
+Hình chữ nhật dài 9 cm và rộng 4 cm có chu vi bằng bao nhiêu?|26 cm|36 cm|13 cm|18 cm|Chu vi là 2 × (9 + 4) = 26 cm.
+Hình nào có đúng bốn trục đối xứng?|Tam giác đều|Hình tròn|Lục giác đều|Hình vuông|Hình vuông có hai đường chéo và hai đường nối trung điểm các cạnh đối diện là trục đối xứng.
+Hai xe cùng xuất phát lúc 6 giờ. Xe thứ nhất chạy mỗi 15 phút một chuyến, xe thứ hai mỗi 20 phút một chuyến. Lần kế tiếp hai xe cùng xuất phát lúc nào?|6 giờ 30|7 giờ|7 giờ 15|6 giờ 45|BCNN của 15 và 20 là 60 nên hai xe cùng xuất phát sau một giờ.
+# Giữa kỳ II
+Phân số nào bằng 3/5?|3/10|5/3|9/15|6/15|Nhân cả tử và mẫu với 3 được 9/15.
+Tính 1/3 + 1/6.|1/2|2/9|1/9|2/3|Quy đồng được 2/6 + 1/6 = 3/6 = 1/2.
+Tính 3/4 của 28.|7|14|24|21|28 : 4 × 3 = 21.
+Kết quả của 0,6 × 0,5 bằng bao nhiêu?|3|0,3|0,03|1,1|6 × 5 = 30 nên tích bằng 0,30.
+Làm tròn 18,64 đến hàng phần mười được số nào?|18|19|18,6|18,7|Chữ số hàng phần trăm là 4 nên giữ nguyên hàng phần mười.
+# Cuối kỳ II
+25% của 80 bằng bao nhiêu?|10|15|25|20|Một phần tư của 80 là 20.
+M là trung điểm đoạn AB dài 16 cm. Độ dài AM là bao nhiêu?|8 cm|16 cm|32 cm|4 cm|AM bằng nửa AB nên dài 8 cm.
+Góc nào dưới đây là góc tù?|45°|90°|135°|180°|135° lớn hơn 90° và nhỏ hơn 180°.
+Trên biểu đồ tranh, mỗi hình sao biểu thị 3 điểm. Năm hình sao biểu thị bao nhiêu điểm?|8|15|12|18|5 × 3 = 15 điểm.
+Tung đồng xu 40 lần có 18 lần xuất hiện mặt ngửa. Xác suất thực nghiệm của mặt ngửa là bao nhiêu?|0,18|0,4|0,55|0,45|18 : 40 = 0,45.

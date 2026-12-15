@@ -38,7 +38,8 @@ body { margin: 0; }
 .grade-switch small { color: var(--muted); }
 @media (max-width: 680px) {
   .grade-switch strong, .grade-switch small { flex-basis: 100%; text-align: center; }
-  .grade-switch [data-grade] { padding: 10px 13px; }
+  .grade-switch { gap: 6px; padding-inline: 6px; }
+  .grade-switch [data-grade] { padding: 10px clamp(5px, 2vw, 13px); font-size: .92rem; }
 }
 .brand { font-size: 1.08rem; font-weight: 750; }
 .brand small { display: block; font-size: .76rem; color: #cfdbff; }

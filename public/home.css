@@ -7,14 +7,15 @@ header span { color: #ffcf63; font: bold 2.3rem Georgia, serif; }
 main { padding-block: clamp(28px, 6vh, 80px); text-align: center; }
 h1 { font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.04em; margin: 0; line-height: 1.18; }
 p { font-size: clamp(1rem, 2.4vw, 1.25rem); margin: 12px 0 20px; color: #50627c; }
-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(12px, 2vw, 24px); }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(12px, 1.6vw, 20px); }
 a {
   --ink: #244c9c;
   background: white; color: var(--ink); text-decoration: none; border-radius: 20px;
   box-shadow: 0 8px 28px #10295112, 0 0 0 1px #16376813; overflow: hidden;
 }
-a:nth-child(2) { --ink: #65459c; }
-a:nth-child(3) { --ink: #086865; }
+a:nth-child(1) { --ink: #a64124; }
+a:nth-child(3) { --ink: #65459c; }
+a:nth-child(4) { --ink: #086865; }
 nav svg {
   display: block; width: 100%; fill: none; stroke: white; stroke-width: 3; stroke-linejoin: round;
   background-color: var(--ink); background-size: 24px 24px;
@@ -23,10 +24,13 @@ nav svg {
 text { stroke: none; fill: white; font: italic 18px Georgia, serif; }
 .accent { stroke: #ffd369; }
 circle { fill: #ffd369; }
-a span { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 6%; font-size: clamp(1rem, 1.9vw, 1.45rem); font-weight: 740; letter-spacing: -.025em; }
+a span { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 18px 5%; font-size: clamp(1rem, 1.55vw, 1.17rem); font-weight: 740; letter-spacing: -.025em; }
 b { font-size: 1.5em; line-height: 1; }
 a:hover, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
-@media (max-width: 800px) {
+@media (max-width: 1030px) {
+  nav { grid-template-columns: repeat(2, 1fr); max-width: 780px; margin: auto; }
+}
+@media (max-width: 540px) {
   header div { height: 58px; }
   main { padding-block: 30px; }
   nav { grid-template-columns: 1fr; max-width: 420px; margin: auto; gap: 20px; }

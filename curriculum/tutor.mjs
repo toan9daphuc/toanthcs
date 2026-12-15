@@ -3,7 +3,7 @@ import { lessons } from './lessons.mjs';
 
 // Only publish the concepts and worked examples, never exercise keys or exam data.
 const topics = lessons.map(([,title,,rule,example]) => [7,title,rule,example]);
-for (const grade of [8, 9]) {
+for (const grade of [6, 8, 9]) {
   for (const line of readFileSync('grade' + grade + '/course.txt','utf8').split(/\r?\n/)) {
     if (line && !line.startsWith('#')) topics.push([grade,...line.split('|').slice(0,3)]);
   }

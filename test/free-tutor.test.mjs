@@ -4,7 +4,8 @@ import { answer } from '../public/free-tutor.mjs';
 import topics from '../public/topics.mjs';
 
 test('Free tutor matches Vietnamese topics locally with or without accents', () => {
-  assert.equal(topics.length, 101);
+  assert.equal(topics.length, 138);
+  assert.match(answer('Số nguyên tố là gì?'), /Toán 6 · Số nguyên tố/);
   assert.match(answer('Đường trung bình của tam giác là gì?'), /Toán 8 · Đường trung bình/);
   assert.match(answer('Cộng hai phân số thế nào?'), /quy đồng/);
   assert.match(answer('Goc noi tiep la gi?'), /một nửa/);

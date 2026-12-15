@@ -5,7 +5,7 @@ import { lessonWork } from '../src/lesson-work.mjs';
 
 const read = path => readFileSync(path, 'utf8');
 const grade = process.argv[2] ?? '9';
-assert(['8', '9'].includes(grade));
+assert(['6', '8', '9'].includes(grade));
 const out = '.toan' + grade;
 // Use a clean directory for each build so removed public files cannot be deployed.
 for (const dir of ['public', 'src']) {
@@ -18,7 +18,7 @@ for (const dir of ['public', 'src']) {
     const path = out + '/' + dir + '/' + file;
     const source = read(path);
     const adapted = source.replaceAll('Toán 7', 'Toán ' + grade).replaceAll('lớp 7', 'lớp ' + grade)
-      .replace(/<a data-grade="([89])" [^>]+>Khối \1<\/a>/g, (link, target) => target === grade
+      .replace(/<a data-grade="([689])" [^>]+>Khối \1<\/a>/g, (link, target) => target === grade
         ? '<span data-grade="' + grade + '" aria-current="page">Khối ' + grade + '</span>' : link)
       .replace('<span data-grade="7" aria-current="page">Khối 7</span>',
         '<a data-grade="7" href="https://toanthayphuc.com/teacher/" target="_blank" rel="noopener">Khối 7</a>')
@@ -26,9 +26,11 @@ for (const dir of ['public', 'src']) {
       .replaceAll('href="/toan7/"', 'href="/"')
       .replaceAll('Lớp 7', 'Lớp ' + grade).replaceAll('kntt7-', 'toan' + grade + '-').replaceAll('toan7_session', 'toan' + grade + '_session')
       .replace('Học sinh | Toán ' + grade + ' Đa Phúc', 'Giáo viên AI Toán ' + grade + ' | Đa Phúc')
-      .replace('√49 <span>·</span> 2/3 <span>·</span> 180°', grade === '8'
-        ? 'a² − b² <span>·</span> y = 2x + 1 <span>·</span> 360°'
-        : '√81 <span>·</span> y = x² <span>·</span> sin 30°');
+      .replace('√49 <span>·</span> 2/3 <span>·</span> 180°', {
+        6: '2³ <span>·</span> 3/4 <span>·</span> 90°',
+        8: 'a² − b² <span>·</span> y = 2x + 1 <span>·</span> 360°',
+        9: '√81 <span>·</span> y = x² <span>·</span> sin 30°'
+      }[grade]);
     if (adapted !== source) writeFileSync(path, adapted);
   }
 }
@@ -77,7 +79,7 @@ for (const [i, [period, ...lines]] of groups('quizzes').entries()) {
   assert.equal(ids.length, 5);
   insert('exams', { id, title: period + ' · Toán ' + grade + ' · Ôn tập nhanh', minutes: 15, question_ids: JSON.stringify(ids), published: 1 });
 }
-assert.equal(position, 32);
+assert.equal(position, grade === '6' ? 37 : 32);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 mkdirSync(out + '/migrations', { recursive: true });
 writeFileSync(out + '/migrations/0001_schema.sql', schema);
