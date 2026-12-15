@@ -1,0 +1,24 @@
+# Giữa kỳ I
+Bậc của đơn thức 4x²y³ là bao nhiêu?|5|4|6|9|Tổng hai số mũ là 2 + 3 = 5.
+Rút gọn 8xy − 3xy.|11xy|5xy|5x²y²|24xy|Giữ phần biến xy và trừ hai hệ số.
+Biểu thức nào bằng (x + 3)²?|x² + 9|x² + 3x + 9|x² + 6x + 9|x² − 6x + 9|Hạng tử giữa là 2 × x × 3 = 6x.
+Phân tích x² − 25 thành nhân tử.|(x − 5)²|(x + 5)²|(x − 25)(x + 1)|(x − 5)(x + 5)|Áp dụng hiệu hai bình phương với 25 = 5².
+Tính nhanh 101² − 99².|200|400|100|202|Nhân hiệu 2 với tổng 200 được 400.
+# Cuối kỳ I
+Một tứ giác có ba góc 80°, 90°, 100°. Góc còn lại bằng bao nhiêu?|80°|90°|100°|110°|360° − 270° = 90°.
+Hai đường chéo của hình bình hành cắt nhau tại O. Nếu AO = 6 cm thì AC dài bao nhiêu?|3 cm|6 cm|12 cm|18 cm|O là trung điểm AC nên AC = 2AO.
+Trong tam giác ABC, M và N là trung điểm AB và AC. Nếu BC = 14 cm thì MN bằng bao nhiêu?|7 cm|14 cm|28 cm|21 cm|Đường trung bình bằng nửa cạnh thứ ba.
+Trong tam giác ABC, điểm D trên BC và AD là phân giác trong. Nếu AB = 3, AC = 5 thì DB/DC bằng bao nhiêu?|5/3|3/8|5/8|3/5|Tỉ số DB/DC bằng AB/AC.
+Lớp có 40 học sinh, 12 bạn đi bộ. Tỉ lệ đi bộ là bao nhiêu?|12%|30%|40%|28%|12/40 = 0,3 nên tỉ lệ là 30%.
+# Giữa kỳ II
+Phân thức 1/(x − 7) không xác định khi x bằng bao nhiêu?|0|−7|7|1|Mẫu x − 7 bằng 0 tại x = 7.
+Rút gọn (x² − 1)/(x + 1) với x khác −1.|x − 1|x + 1|x²|1|Tử bằng (x − 1)(x + 1), chia cả tử và mẫu cho x + 1.
+Nghiệm của 4x + 1 = 21 là bao nhiêu?|4|6|7|5|Trừ 1 ở hai vế rồi chia cho 4.
+Đường thẳng y = 3x − 4 có hệ số góc bằng bao nhiêu?|−4|3|4|−3|Hệ số của x là 3.
+Một quyển vở và một bút giá 19 nghìn đồng. Vở đắt hơn bút 5 nghìn đồng. Bút giá bao nhiêu nghìn đồng?|5|6|7|12|Gọi giá bút là x, ta có 2x + 5 = 19 nên x = 7.
+# Cuối kỳ II
+Trong 50 lần thử có 15 lần thành công. Xác suất thực nghiệm thành công bằng bao nhiêu?|0,15|0,5|0,7|0,3|15/50 = 0,3.
+Hai cạnh góc vuông dài 9 cm và 12 cm. Cạnh huyền dài bao nhiêu?|15 cm|21 cm|18 cm|13 cm|Căn bậc hai của 81 + 144 là 15.
+Tam giác có ba cạnh 2, 3, 4 đồng dạng với tam giác có ba cạnh nào?|3, 4, 5|4, 5, 6|6, 9, 12|4, 6, 7|Nhân cả ba độ dài với 3 được 6, 9, 12.
+Hình chóp tứ giác đều có bao nhiêu mặt bên?|3|4|5|6|Mỗi cạnh của đáy vuông ứng với một mặt bên.
+Hình chóp có diện tích đáy 30 cm² và chiều cao 6 cm. Thể tích bằng bao nhiêu?|180 cm³|90 cm³|30 cm³|60 cm³|Thể tích bằng 30 × 6 : 3 = 60 cm³.

@@ -113,5 +113,5 @@ export function answer(question) {
     const solved = equation(math) || calculate(math);
     if (solved) return solved;
   }
-  return (/[a-z]{2}/.test(clean) && related(question)) || 'Mình chưa giải được câu này. Em thử hỏi tên một kiến thức Toán 7 hoặc Toán 9, hoặc nhập một dạng như 2/3 + 1/4, 3x − 2 = 7 hay x² − 4 = 0.';
+  return (/[a-z]{2}/.test(clean) && related(question)) || 'Mình chưa giải được câu này. Em thử hỏi tên một kiến thức Toán lớp 7, 8 hoặc 9, hoặc nhập một dạng như 2/3 + 1/4, 3x − 2 = 7 hay x² − 4 = 0.';
 }

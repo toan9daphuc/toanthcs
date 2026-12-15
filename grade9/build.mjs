@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { lessonWork } from '../src/lesson-work.mjs';
 
 const read = path => readFileSync(path, 'utf8');
-const out = '.toan9';
+const grade = process.argv[2] ?? '9';
+assert(['8', '9'].includes(grade));
+const out = '.toan' + grade;
 // Use a clean directory for each build so removed public files cannot be deployed.
 for (const dir of ['public', 'src']) {
   rmSync(out + '/' + dir, { recursive: true, force: true });
@@ -15,12 +17,14 @@ for (const dir of ['public', 'src']) {
     if (!/\.(html|mjs)$/.test(file) || ['ask.mjs', 'free-tutor.mjs', 'topics.mjs'].includes(file)) continue;
     const path = out + '/' + dir + '/' + file;
     const source = read(path);
-    const adapted = source.replaceAll('Toán 7', 'Toán 9').replaceAll('lớp 7', 'lớp 9')
+    const adapted = source.replaceAll('Toán 7', 'Toán ' + grade).replaceAll('lớp 7', 'lớp ' + grade)
       .replace('class="brand" href="/"', 'class="brand" href="https://toanthayphuc.com/"')
       .replaceAll('href="/toan7/"', 'href="/"')
-      .replaceAll('Lớp 7', 'Lớp 9').replaceAll('kntt7-', 'toan9-').replaceAll('toan7_session', 'toan9_session')
-      .replace('Học sinh | Toán 9 Đa Phúc', 'Giáo viên AI Toán 9 | Đa Phúc')
-      .replace('√49 <span>·</span> 2/3 <span>·</span> 180°', '√81 <span>·</span> y = x² <span>·</span> sin 30°');
+      .replaceAll('Lớp 7', 'Lớp ' + grade).replaceAll('kntt7-', 'toan' + grade + '-').replaceAll('toan7_session', 'toan' + grade + '_session')
+      .replace('Học sinh | Toán ' + grade + ' Đa Phúc', 'Giáo viên AI Toán ' + grade + ' | Đa Phúc')
+      .replace('√49 <span>·</span> 2/3 <span>·</span> 180°', grade === '8'
+        ? 'a² − b² <span>·</span> y = 2x + 1 <span>·</span> 360°'
+        : '√81 <span>·</span> y = x² <span>·</span> sin 30°');
     if (adapted !== source) writeFileSync(path, adapted);
   }
 }
@@ -36,14 +40,14 @@ function insert(table, fields) {
   statements.push(sql);
 }
 function groups(name) {
-  return read('grade9/' + name + '.txt').trim().split(/^# /m).slice(1).map(group => group.trim().split(/\r?\n/));
+  return read('grade' + grade + '/' + name + '.txt').trim().split(/^# /m).slice(1).map(group => group.trim().split(/\r?\n/));
 }
 let position = 0;
 for (const [index, [chapter, ...lines]] of groups('course').entries()) {
   const topic = 'Chương ' + chapter;
   for (const line of lines) {
     const [title, theory, example, prompt, hint, explanation, short_answer] = line.split('|');
-    const id = 'toan9-bai-' + ++position;
+    const id = 'toan' + grade + '-bai-' + ++position;
     const content = ['Kiến thức cần nhớ\n' + theory, 'Ví dụ có lời giải\n' + example,
       'Luyện tập\n• Thông hiểu\nBài 1. ' + prompt + '\n• Hướng dẫn và đáp án\nBài 1. Gợi ý: ' + hint + '\n' + explanation].join('\n\n');
     const work = lessonWork(content);
@@ -56,7 +60,7 @@ for (const [index, [chapter, ...lines]] of groups('course').entries()) {
   }
 }
 for (const [i, [period, ...lines]] of groups('quizzes').entries()) {
-  const id = 'toan9-de-' + (i + 1);
+  const id = 'toan' + grade + '-de-' + (i + 1);
   const ids = lines.map((line, j) => {
     const [prompt, a, b, c, d, explanation] = line.split('|');
     const choices = [a,b,c,d];
@@ -67,14 +71,14 @@ for (const [i, [period, ...lines]] of groups('quizzes').entries()) {
     return qid;
   });
   assert.equal(ids.length, 5);
-  insert('exams', { id, title: period + ' · Toán 9 · Ôn tập nhanh', minutes: 15, question_ids: JSON.stringify(ids), published: 1 });
+  insert('exams', { id, title: period + ' · Toán ' + grade + ' · Ôn tập nhanh', minutes: 15, question_ids: JSON.stringify(ids), published: 1 });
 }
 assert.equal(position, 32);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 mkdirSync(out + '/migrations', { recursive: true });
 writeFileSync(out + '/migrations/0001_schema.sql', schema);
 writeFileSync(out + '/migrations/0002_course.sql', statements.join('\n') + '\n');
-const narration = read('grade9/narration.sql');
+const narration = read('grade9/narration.sql').replace('toan9-', 'toan' + grade + '-');
 db.exec(narration);
 assert.equal(db.prepare("SELECT count(*) AS n FROM lessons WHERE content LIKE '%Lời giảng%'").get().n, position);
 writeFileSync(out + '/migrations/0003_narration.sql', narration);

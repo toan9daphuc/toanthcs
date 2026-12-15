@@ -8,12 +8,13 @@ root.innerHTML = `
   <dialog id="tutor" aria-labelledby="ask-title">
     <form method="dialog"><button aria-label="Đóng" class="close">×</button></form>
     <h2 id="ask-title">Hỏi giáo viên AI</h2>
-    <p>Tra cứu 69 bài Toán 7 và Toán 9, tính phân số hoặc giải phương trình bậc nhất, bậc hai. Câu hỏi được xử lý miễn phí trên thiết bị của em.</p>
+    <p>Tra cứu 101 bài Toán lớp 7, 8 và 9, tính phân số hoặc giải phương trình bậc nhất, bậc hai. Câu hỏi được xử lý miễn phí trên thiết bị của em.</p>
     <form id="question">
       <label for="prompt">Câu hỏi của em</label>
       <textarea id="prompt" rows="3" required autofocus maxlength="600" placeholder="Ví dụ: Giải phương trình 2x + 5 = 17"></textarea>
       <div class="examples">
         <button type="button">Cộng hai phân số thế nào?</button>
+        <button type="button">Đường trung bình của tam giác là gì?</button>
         <button type="button">x² − 5x + 6 = 0</button>
         <button type="button">Góc nội tiếp là gì?</button>
       </div>

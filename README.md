@@ -1,4 +1,10 @@
-# Giáo viên AI Toán 7 – Đa Phúc
+# Giáo viên AI Toán 7, 8 và 9 – Đa Phúc
+
+## Bản Giáo viên AI Toán 8
+
+[Toán 8](https://toan8.toanthayphuc.com) có Worker, D1, cookie và mật khẩu quản trị riêng. Dùng `pnpm dev:8` để thử trên máy. Trình tạo chung `grade9/build.mjs 8` lấy nội dung từ `grade8/`. Chạy `pnpm build:8`, sau đó `pnpm exec wrangler d1 migrations apply DB --remote -c wrangler.8.jsonc` và `pnpm deploy:8`. Dùng `-c wrangler.8.jsonc` khi đặt secret riêng cho lớp 8. Hỏi đáp trong bài dùng Workers AI. Soạn từ tài liệu cần `GEMINI_API_KEY`.
+
+Nút hỏi miễn phí tra cứu bài mẫu của cả ba lớp trên thiết bị. Sau khi sửa bài mẫu, chạy `node curriculum/tutor.mjs` để cập nhật `public/topics.mjs` trước khi tạo các bản triển khai.
 
 ## Bản Giáo viên AI Toán 9
 
@@ -8,7 +14,7 @@ Chạy `pnpm build:9`, sau đó `pnpm exec wrangler d1 migrations apply DB --rem
 
 ## Bản Toán 7
 
-- `/` là trang chọn lớp chung. Hai nút dẫn đến `/toan7/` và `https://toan9.toanthayphuc.com/`.
+- `/` là trang chọn lớp chung với ba liên kết [Toán 7](/toan7/), [Toán 8](https://toan8.toanthayphuc.com/) và [Toán 9](https://toan9.toanthayphuc.com/).
 - `/toan7/` là trang học sinh Toán 7. Học sinh tìm bài theo chương và tập sách, nghe lời giảng bằng giọng đọc của trình duyệt, luyện tập theo mức độ, làm đề có giới hạn thời gian và xem lại điểm. Bảng vẽ hình học dùng được trong các màn hình học và kiểm tra.
 - `/teacher/` là trang giáo viên. Giáo viên soạn và xem trước bài giảng, quản lý ngân hàng câu hỏi của mình, sắp xếp câu trong đề, công bố nội dung và xem kết quả đề do mình soạn. Giáo viên có thể sửa trực tiếp bài giảng mẫu dùng chung hoặc nhân bản để soạn bài riêng. Bài luyện tập và vận dụng của bài mẫu có thể chỉnh sửa từ ngân hàng câu hỏi. Đề chỉ nhận câu hỏi dành riêng cho kiểm tra và giữ nội dung câu hỏi tại thời điểm công bố.
 - `/admin/` là trang quản trị. Quản trị viên tạo, sửa và khóa tài khoản giáo viên hoặc học sinh, cấp lại mật khẩu, tra cứu bài giảng, đề, kết quả và ẩn nội dung đã công bố. Lớp là thông tin trên tài khoản học sinh. Bài giảng và đề đã công bố xuất hiện cho mọi học sinh.

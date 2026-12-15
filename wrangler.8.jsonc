@@ -1,0 +1,15 @@
+{
+  "name": "toan8-da-phuc",
+  "account_id": "e6a12baf46494b047099f78de4de12cf",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "toan8.toanthayphuc.com", "custom_domain": true }],
+  "main": ".toan8/src/worker.mjs",
+  "compatibility_date": "2026-12-12",
+  "assets": { "directory": "./.toan8/public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "ai": { "binding": "AI" },
+  "vars": { "WORKERS_TUTOR": "1" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "toan8-da-phuc", "database_id": "111eb714-f80f-4f73-be57-d23f8cf792d7", "migrations_dir": ".toan8/migrations" }
+  ]
+}
