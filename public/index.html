@@ -4,94 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101d35">
-<title>Học sinh | Toán 7 Đa Phúc</title>
+<title>Giáo viên AI Toán 7 và Toán 9 | Toán thầy Phúc</title>
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="/styles.css">
-<script type="module" src="/app.mjs"></script>
+<link rel="stylesheet" href="/home.css">
 </head>
-<body data-role="student">
-<header class="masthead"><div class="frame bar">
-<a class="brand" href="/"><span class="sigil" aria-hidden="true">π</span><span>Toán 7 <small>Đa Phúc</small></span></a>
-<nav><a href="/teacher/">Giáo viên</a><a href="/admin/">Quản trị</a><button id="logout" class="quiet" hidden>Đăng xuất</button></nav>
-</div></header>
-<main class="frame">
-<section id="login" class="login-layout">
-<div class="welcome"><p class="eyebrow">Hồ sơ học tập</p>
-<h1>Giáo viên AI<br>Toán 7</h1>
-<p>Ôn kiến thức, luyện tập và theo dõi các bài em đã hoàn thành.</p>
-<div class="notation" aria-hidden="true">√49 <span>·</span> 2/3 <span>·</span> 180°</div>
-</div>
-<div class="panel login-card">
-<form id="login-form">
-<h2>Đăng nhập</h2>
-<label>Tên đăng nhập<input name="username" required autocomplete="username" maxlength="32"></label>
-<label>Mật khẩu<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
-<button class="primary" type="submit">Đăng nhập</button>
-<button id="show-register" class="quiet" type="button">Tạo tài khoản học sinh</button>
-</form>
-<form id="register-form" hidden>
-<h2>Tạo tài khoản học sinh</h2>
-<label>Tên hiển thị<input name="name" required maxlength="100" autocomplete="nickname"></label>
-<label>Lớp<input name="class_name" required maxlength="30"></label>
-<label>Tên đăng nhập<input name="username" required minlength="3" maxlength="32" autocomplete="username" aria-describedby="username-help"></label>
-<small id="username-help" class="muted">Dùng 3–32 ký tự gồm chữ không dấu, số, dấu chấm, gạch nối hoặc gạch dưới.</small>
-<label>Mật khẩu<input name="password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" aria-describedby="password-help"></label>
-<small id="password-help" class="muted">Tối thiểu 6 ký tự.</small>
-<button class="primary" type="submit">Tạo tài khoản</button>
-<button id="show-login" class="quiet" type="button">Quay lại đăng nhập</button>
-</form>
-</div></section>
-<section id="workspace" hidden>
-<div class="section-head"><div><p class="eyebrow" id="class-name"></p><h1 id="greeting"></h1></div><p class="progress" id="progress"></p></div>
-<nav class="course-nav" aria-label="Toán 7">
-<button type="button" class="quiet" data-view="catalog">Bài giảng</button>
-<button type="button" class="quiet" data-view="practice">Luyện tập theo chuyên đề</button>
-<button type="button" class="quiet" data-view="exams">Kiểm tra</button>
-<button type="button" class="quiet" id="open-board">Bảng vẽ</button>
-</nav>
-<section id="catalog" class="course-view">
-<h2>Danh mục bài giảng Toán 7</h2>
-<p class="muted">Kết nối tri thức với cuộc sống · Chương trình GDPT 2018</p>
-<div class="panel catalog-filters">
-<label>Tìm bài giảng<input id="lesson-search" type="search" placeholder="Tên bài, chủ đề hoặc số bài"></label>
-<label>Tập sách<select id="lesson-volume"><option value="">Cả hai tập</option><option value="1">Tập 1</option><option value="2">Tập 2</option></select></label>
-</div>
-<p id="lesson-count" class="muted" role="status"></p>
-<div id="lessons" class="chapter-list"></div>
-</section>
-<article class="panel lesson-detail" id="lesson-detail" hidden>
-<div class="lesson-controls">
-<button type="button" id="back-lessons" class="quiet">Về danh mục</button>
-<span id="lesson-progress" class="muted" role="status"></span>
-<button type="button" id="pause-lesson" class="primary">Tạm dừng</button>
-</div>
-<h2 id="lesson-title" tabindex="-1"></h2>
-<div id="lesson-content"></div>
-<section id="lesson-exercise"></section>
-<button id="complete" type="button" class="primary">Kết thúc bài giảng</button>
-<form id="tutor" hidden><h3>Hỏi giáo viên AI</h3><label>Câu hỏi của em<textarea name="question" rows="3" maxlength="1000" required></textarea></label>
-<button class="primary">Gửi câu hỏi</button><p id="answer" role="status"></p></form></article>
-<section id="practice" class="panel course-view" hidden>
-<h2>Luyện tập theo chuyên đề</h2>
-<form id="practice-form"><div class="catalog-filters">
-<label>Chuyên đề<select id="practice-topic" name="topic" required></select></label>
-<label>Mức độ<select id="practice-level" name="level"><option value="1">Thông hiểu</option><option value="2">Vận dụng</option><option value="3">Vận dụng cao</option></select></label>
-</div><div><button class="primary">Mở bài tập</button></div></form>
-<div id="practice-work"></div>
-</section>
-<section id="exams" class="panel course-view" hidden>
-<h2>Kiểm tra Toán 7</h2>
-<div id="exam-list"></div><div id="exam-work" hidden></div>
-</section>
-<dialog id="drawing-board" aria-labelledby="board-title">
-<div class="section-head"><h2 id="board-title">Bảng vẽ hình học</h2><form method="dialog"><button class="quiet">Đóng bảng vẽ</button></form></div>
-<div class="board-tools"><label>Công cụ<select id="draw-tool"></select></label>
-<label>Tên điểm<input id="draw-name" maxlength="8" autocomplete="off"></label></div>
-<p id="draw-instruction" role="status"></p>
-<canvas id="board-canvas" width="900" height="540" tabindex="0" aria-label="Lưới hình học. Dùng phím mũi tên để di chuyển và Enter để chọn điểm."></canvas>
-<div class="actions"><button class="quiet" type="button" id="finish-shape">Khép đa giác</button><button class="quiet" type="button" id="undo-drawing">Hoàn tác</button><button class="quiet" type="button" id="clear-drawing">Xóa hình</button><button class="primary" type="button" id="save-drawing" hidden>Lưu hình vào bài</button></div>
-</dialog>
-</section>
+<body>
+<header><div class="wrap"><span aria-hidden="true">π</span>Toán thầy Phúc</div></header>
+<main class="wrap">
+  <h1>Giáo viên AI</h1>
+  <p>Chọn lớp để bắt đầu học Toán</p>
+  <nav aria-label="Chọn lớp">
+    <a href="/toan7/">
+      <svg viewBox="0 0 360 158" aria-hidden="true">
+        <path fill="#ffffff18" d="M90 125 152 31 270 125Z"/>
+        <path d="M90 125 152 31 270 125Z"/>
+        <path stroke-dasharray="5 6" stroke-width="2" d="M152 31V125"/>
+        <path class="accent" d="M152 111h14v14M117 125a27 27 0 0 0-12-23M246 125a24 24 0 0 1 5-15"/>
+        <text x="143" y="23">A</text><text x="68" y="136">B</text><text x="278" y="136">C</text>
+      </svg>
+      <span>Giáo viên AI Toán 7 <b aria-hidden="true">→</b></span>
+    </a>
+    <a href="https://toan9.toanthayphuc.com/">
+      <svg viewBox="0 0 360 158" aria-hidden="true">
+        <path opacity=".65" stroke-width="1.8" d="M64 120H296m-8-5 8 5-8 5M180 146V12m-5 8 5-8 5 8"/>
+        <path d="M94 22Q180 218 266 22"/>
+        <path opacity=".7" stroke-width="1.8" stroke-dasharray="4 5" d="M130 120V87H230V120"/>
+        <circle class="accent" cx="130" cy="87" r="3"/><circle class="accent" cx="230" cy="87" r="3"/>
+        <text x="193" y="42">y = x²</text><text x="301" y="126">x</text>
+      </svg>
+      <span>Giáo viên AI Toán 9 <b aria-hidden="true">→</b></span>
+    </a>
+  </nav>
 </main>
 </body>
 </html>

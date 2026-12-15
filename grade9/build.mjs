@@ -8,12 +8,16 @@ const out = '.toan9';
 // Use a clean directory for each build so removed public files cannot be deployed.
 for (const dir of ['public', 'src']) {
   rmSync(out + '/' + dir, { recursive: true, force: true });
-  cpSync(dir, out + '/' + dir, { recursive: true });
+  cpSync(dir, out + '/' + dir, { recursive: true,
+    filter: path => !/^public[\\/](toan7|index\.html|home\.css)$/.test(path) });
+  if (dir === 'public') cpSync('public/toan7/index.html', out + '/public/index.html');
   for (const file of readdirSync(out + '/' + dir, { recursive: true })) {
     if (!/\.(html|mjs)$/.test(file)) continue;
     const path = out + '/' + dir + '/' + file;
     const source = read(path);
     const adapted = source.replaceAll('Toán 7', 'Toán 9').replaceAll('lớp 7', 'lớp 9')
+      .replace('class="brand" href="/"', 'class="brand" href="https://toanthayphuc.com/"')
+      .replaceAll('href="/toan7/"', 'href="/"')
       .replaceAll('Lớp 7', 'Lớp 9').replaceAll('kntt7-', 'toan9-').replaceAll('toan7_session', 'toan9_session')
       .replace('Học sinh | Toán 9 Đa Phúc', 'Giáo viên AI Toán 9 | Đa Phúc')
       .replace('√49 <span>·</span> 2/3 <span>·</span> 180°', '√81 <span>·</span> y = x² <span>·</span> sin 30°');
