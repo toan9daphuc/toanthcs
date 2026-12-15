@@ -32,21 +32,3 @@ a:hover, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
   nav svg { height: clamp(98px, 19vh, 146px); }
   a span { padding-block: 14px; }
 }
-button, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; border-radius: 12px; font-weight: 650; padding: 12px 18px; }
-#ask, .send { background: #142948; color: white; }
-#ask { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 28px; font-size: clamp(1rem, 3vw, 1.15rem); }
-#ask svg { width: 23px; stroke: currentColor; stroke-width: 1.7; fill: none; }
-#ask small { background: #ffda83; color: #142948; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
-button:hover { filter: brightness(1.25); }
-dialog { width: min(92%, 590px); padding: clamp(18px, 4vw, 32px); border: 0; border-radius: 20px; color: inherit; text-align: left; }
-dialog::backdrop { background: #08183099; }
-dialog h2 { margin: 0; font-size: 1.4rem; }
-dialog p { font-size: 1rem; }
-.close { float: right; padding: 0; width: 36px; height: 36px; font-size: 1.4rem; }
-label { font-weight: 650; }
-textarea { display: block; width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; border: 1px solid #8294ad; resize: vertical; }
-.examples { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 18px; }
-.examples button { background: #edf3ff; color: #244c9c; font-size: .9rem; padding: 7px 10px; }
-.examples button:hover { filter: none; background: #dae7ff; }
-#reply:not(:empty) { padding: 16px; background: #edf8f5; border-radius: 12px; margin-top: 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }

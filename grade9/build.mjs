@@ -9,10 +9,10 @@ const out = '.toan9';
 for (const dir of ['public', 'src']) {
   rmSync(out + '/' + dir, { recursive: true, force: true });
   cpSync(dir, out + '/' + dir, { recursive: true,
-    filter: path => !/^public[\\/](toan7|index\.html|home\.css|ask\.mjs|free-tutor\.mjs|topics\.mjs)$/.test(path) });
+    filter: path => !/^public[\\/](toan7|index\.html|home\.css)$/.test(path) });
   if (dir === 'public') cpSync('public/toan7/index.html', out + '/public/index.html');
   for (const file of readdirSync(out + '/' + dir, { recursive: true })) {
-    if (!/\.(html|mjs)$/.test(file)) continue;
+    if (!/\.(html|mjs)$/.test(file) || ['ask.mjs', 'free-tutor.mjs', 'topics.mjs'].includes(file)) continue;
     const path = out + '/' + dir + '/' + file;
     const source = read(path);
     const adapted = source.replaceAll('Toán 7', 'Toán 9').replaceAll('lớp 7', 'lớp 9')
