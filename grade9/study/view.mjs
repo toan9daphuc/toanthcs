@@ -77,7 +77,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const minutes = isPaper ? (unit.paper ? 120 : 60) : i === 10 || i === 11 ? 15 : i === 42 ? 60 : i === 43 ? 45 : 90;
     const title = node('h2', unit.title);
     title.tabIndex = -1;
-    main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút'), 'eyebrow'), title);
+    main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút · ' + unit.tasks.length + ' bài'), 'eyebrow'), title);
     if (unit.locked) {
       main.append(node('p', 'Giáo viên chưa giao buổi này. Khi được giao bài, em chọn “Cập nhật bài được giao”.'));
       return;
@@ -86,6 +86,16 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const review = node('input');
     review.type = 'checkbox';
     review.checked = Boolean(saved?.review);
+    const upload = photoForm(tools, i, unit, () => {
+      if (history.open) inbox(list, tools, false);
+    });
+    const submitTask = index => button('Nộp ảnh bài ' + (index + 1), () => {
+      const choice = upload.querySelector('select');
+      choice.selectedIndex = index;
+      choice.onchange();
+      upload.open = true;
+      choice.focus();
+    });
     if (isPaper) {
       main.append(node('p', (unit.paper ? 'Đề tự luyện theo dạng tham khảo, không phải đề chính thức. ' : '') +
         'Đặt đồng hồ, làm trên giấy và ghi rõ từng bước. Chỉ mở hướng dẫn sau khi hết giờ. Đánh dấu câu chưa học để ôn sau.'));
@@ -98,8 +108,8 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       main.append(guide);
     } else {
       main.append(node('p', unit.instruction));
-      if (minutes === 90 && unit.lesson) main.append(node('p',
-        'Dành 10 phút nhớ lại bài cũ, 20 phút học ví dụ, 45 phút tự giải và 15 phút kiểm tra, ghi lỗi.', 'muted'));
+      if (minutes === 90 && ![10, 22, 35].includes(unit.number)) main.append(node('p',
+        'Dành 10 phút ôn cách làm, 15 phút cho bài 1–2, 20 phút cho bài 3–4, 30 phút cho bài 5–6 và 15 phút tự chấm. Thử làm trên giấy trước khi mở gợi ý.', 'muted'));
       const lesson = lessons.find(item => item.id === 'toan9-bai-' + unit.lesson);
       if (lesson) {
         const link = button('Mở bài ' + unit.lesson + ' · ' + lesson.title);
@@ -127,12 +137,19 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         if (!ok) review.checked = true;
         solution.hidden = false;
       };
-      main.append(node('h3', 'Tự kiểm tra'), check, details('Gợi ý', unit.hint), solution);
+      unit.tasks.forEach(([points, question, worked, hint, stage], index) => {
+        const article = node('section', '', 'study-question');
+        article.append(node('h3', 'Bài ' + (index + 1) + ' · ' + stage + ' · ' + points.toLocaleString('vi-VN') + ' điểm'));
+        if (index === 0) article.append(check, details('Gợi ý', hint), solution);
+        else article.append(node('p', question), details('Gợi ý', hint), details('Đối chiếu lời giải', worked));
+        article.append(submitTask(index));
+        main.append(article);
+      });
     }
 
     const form = node('form', '', 'study-save');
     const score = node('input');
-    if (isPaper || i === 9 || i === 21) {
+    {
       const field = node('label', 'Điểm tự chấm trên 10');
       score.type = 'number';
       score.min = 0;
@@ -182,9 +199,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         save.disabled = finish.disabled = false;
       }
     };
-    main.append(photoForm(tools, i, unit, () => {
-      if (history.open) inbox(list, tools, false);
-    }), form);
+    main.append(upload, form);
   }
   function titleFocus() { main.querySelector('h2').focus(); }
   function start() {

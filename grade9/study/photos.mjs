@@ -41,8 +41,8 @@ export function photoForm({ node, api }, i, unit, onSent) {
   preview.hidden = true;
   message.setAttribute('role', 'status');
   const tasks = unit.tasks;
-  tasks.forEach(([points], index) => question.add(new Option(
-    (unit.paper === undefined ? 'Câu tự kiểm tra' : 'Bài ' + (index + 1)) + ' · ' + points + ' điểm', index + 1)));
+  tasks.forEach(([points, , , , stage], index) => question.add(new Option(
+    'Bài ' + (index + 1) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm', index + 1)));
   question.onchange = () => { prompt.textContent = tasks[question.selectedIndex][1]; };
   question.onchange();
   for (const [title, input] of [['Bài cần chấm', question], ['Giáo viên phụ trách', teacher], ['Ảnh bài giải (JPG, PNG, WebP · tối đa 15 MB)', file]]) {

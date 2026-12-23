@@ -6,7 +6,25 @@ import { readFileSync } from 'node:fs';
 import worker from '../src/worker.mjs';
 import { units } from '../grade9/study/plan.mjs';
 import { papers } from '../grade9/study/papers.mjs';
+import { course } from '../grade9/assignments.mjs';
 import { matches, nextUnit } from '../grade9/study/view.mjs';
+
+test('every standalone study task has its own prompt, hint, solution and share of ten points', () => {
+  const prompts = new Set();
+  for (const unit of course) {
+    const { number, tasks } = unit;
+    assert.equal(tasks.reduce((sum, [points]) => sum + points, 0), 10, unit.title);
+    if (unit.paper !== undefined) continue;
+    assert.equal(tasks.length, [11, 12].includes(number) ? 3 : 6);
+    assert.equal(tasks[0][1], unit.question);
+    for (const [points, question, solution, hint, stage] of tasks) {
+      assert.ok(points > 0 && question && hint && solution && stage, unit.title);
+      assert.ok(!prompts.has(question), question);
+      prompts.add(question);
+    }
+  }
+  assert.equal(prompts.size, 222);
+});
 
 test('22 weeks of independent study and self-marking', () => {
   assert.equal(units.length, 44);

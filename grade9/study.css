@@ -15,6 +15,10 @@
 .study-save { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .study-flag { display: flex; align-items: center; gap: 9px; }
 .study-flag input { width: 19px; height: 19px; }
+.study-question { border-top: 2px solid var(--border); margin-top: 24px; overflow-wrap: anywhere; }
+.study-question h3 { color: #164c76; }
+.study-question > button { margin-top: 14px; }
+.study-question p, .assignment-review article p { line-height: 1.7; }
 #study select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 #study button { overflow-wrap: anywhere; }
 @media (max-width: 760px) {

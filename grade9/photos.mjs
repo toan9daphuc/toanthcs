@@ -1,7 +1,6 @@
 import { createWorker } from '../src/worker.mjs';
-import { assignments, allowed } from './assignments.mjs';
+import { assignments, allowed, course } from './assignments.mjs';
 import { units } from './study/plan.mjs';
-import { papers } from './study/papers.mjs';
 
 export function validImage(value) {
   if (typeof value !== 'string' || value.length > 880000 || !value.startsWith('data:image/jpeg;base64,')) return false;
@@ -112,10 +111,9 @@ async function photos({ db, session, teacher, method, data, params, ai, ctx, fai
   }
 
   const { unit, question, image } = data;
-  const lesson = units[unit - 1];
+  const lesson = course[unit - 1];
   if (!Number.isInteger(unit) || !lesson || !Number.isInteger(question) || question < 1) fail(400, 'Chọn lại buổi và bài.');
-  const task = lesson.paper !== undefined ? papers[lesson.paper][question - 1] :
-    question === 1 && [10, lesson.question, lesson.solution];
+  const task = lesson.tasks[question - 1];
   if (!task || !validImage(image)) fail(400, 'Kiểm tra lại bài và ảnh chụp.');
   const [maximum, prompt, rubric] = task;
   const target = field(data, 'teacher', 1, 64);

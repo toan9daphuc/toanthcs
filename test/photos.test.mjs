@@ -121,4 +121,14 @@ test('only the chosen teacher sees the draft and can release or revise a mark', 
   assert.equal((await first('a')).locked, true);
   assert.equal((await read('a')).score, 1.25);
   assert.notEqual((await read('a')).prompt, tasks[0][1]);
+  const lesson = (await (await course('c')).json())[4];
+  const target = { unit: 5, version: lesson.version };
+  assert.equal((await change('approve', target)).status, 200);
+  assert.equal((await change('assign', target)).status, 200);
+  const sixth = await (await call('a', { ...entry, unit: 5, question: 6 })).json();
+  await Promise.all(background);
+  const received = await (await call('c', null, '?id=' + sixth.id)).json();
+  assert.deepEqual([received.maximum, received.prompt, received.rubric], lesson.tasks[5].slice(0, 3));
+  assert.equal(received.maximum, 3);
+  assert.equal((await call('a', { ...entry, unit: 5, question: 7 })).status, 400);
 });

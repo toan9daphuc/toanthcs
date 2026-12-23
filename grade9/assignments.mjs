@@ -1,8 +1,9 @@
 import { units } from './study/plan.mjs';
 import { papers } from './study/papers.mjs';
+import { practice } from './practice.mjs';
 
-const course = units.map((unit, i) => ({
-  ...unit, number: i + 1, tasks: unit.paper === undefined ? [[10, unit.question, unit.solution]] : papers[unit.paper]
+export const course = units.map((unit, i) => ({
+  ...unit, number: i + 1, tasks: unit.paper === undefined ? practice(unit, i + 1) : papers[unit.paper]
 }));
 
 // A revised problem, key or marking scheme requires fresh approval and assignment.

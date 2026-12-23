@@ -39,13 +39,14 @@ export async function review(host, { node, api, button, queued, status }) {
       'Chưa duyệt · Học sinh chưa nhận được đề từ thầy cô.', 'eyebrow');
     detail.replaceChildren(state, node('h2', unit.title));
     if (unit.instruction) detail.append(node('p', unit.instruction));
-    if (unit.paper !== undefined) detail.append(node('p', (unit.paper === 0 ? '60' : '120') + ' phút · Thang điểm 10'));
-    for (const [i, [points, question, solution]] of unit.tasks.entries()) {
+    detail.append(node('p', unit.tasks.length + ' bài · Thang điểm 10' +
+      (unit.paper !== undefined ? (unit.paper === 0 ? ' · 60 phút' : ' · 120 phút') : ''), 'muted'));
+    for (const [i, [points, question, solution, hint, stage]] of unit.tasks.entries()) {
       const article = node('article');
-      article.append(node('h3', 'Bài ' + (i + 1) + ' · ' + points.toLocaleString('vi-VN') + ' điểm'),
+      article.append(node('h3', 'Bài ' + (i + 1) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm'),
         node('p', question), node('strong', 'Đáp án và hướng dẫn chấm'), node('p', solution));
-      if (unit.answer !== undefined) article.append(node('p', 'Đáp số tự kiểm tra: ' + unit.answer),
-        node('p', 'Gợi ý cho học sinh: ' + unit.hint));
+      if (i === 0 && unit.answer !== undefined) article.append(node('p', 'Đáp số tự kiểm tra: ' + unit.answer));
+      if (hint) article.append(node('p', 'Gợi ý cho học sinh: ' + hint));
       detail.append(article);
     }
     function control(text, action, args, message, confirmText) {
