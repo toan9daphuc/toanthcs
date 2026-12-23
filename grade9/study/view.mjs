@@ -1,3 +1,4 @@
+import { paragraph, typeset } from './math.mjs';
 import { photoForm, inbox } from './photos.mjs';
 import { topicPicker } from './topics.mjs';
 
@@ -49,7 +50,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
 
   function details(title, text) {
     const block = node('details');
-    block.append(node('summary', title), node('p', text));
+    block.append(node('summary', title), paragraph(text));
     return block;
   }
 
@@ -86,7 +87,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       main.append(node('p', 'Giáo viên chưa giao buổi này. Khi được giao bài, em chọn “Cập nhật bài được giao”.'));
       return;
     }
-    main.append(node('p', 'Giáo viên giao bài: ' + unit.teachers.map(t => t.name).join(', '), 'muted'), node('p', unit.focus));
+    main.append(node('p', 'Giáo viên giao bài: ' + unit.teachers.map(t => t.name).join(', '), 'muted'), paragraph(unit.focus));
     const review = node('input');
     review.type = 'checkbox';
     review.checked = Boolean(saved?.review);
@@ -105,12 +106,12 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       const guide = node('details');
       guide.append(node('summary', 'Đã làm xong · Mở hướng dẫn tự chấm'));
       unit.tasks.forEach(([points, question, solution], k) => {
-        main.append(node('h3', 'Bài ' + (k + 1) + ' (' + points.toLocaleString('vi-VN') + ' điểm)'), node('p', question));
-        guide.append(node('p', 'Bài ' + (k + 1) + '. ' + solution));
+        main.append(node('h3', 'Bài ' + (k + 1) + ' (' + points.toLocaleString('vi-VN') + ' điểm)'), paragraph(question));
+        guide.append(paragraph('Bài ' + (k + 1) + '. ' + solution));
       });
       main.append(guide);
     } else {
-      main.append(node('p', unit.instruction));
+      main.append(paragraph(unit.instruction));
       main.append(node('p', minutes === 90 ?
         'Dành 10 phút ôn cách làm, 15 phút cho bài 1–2, 20 phút cho bài 3–4, 30 phút cho bài 5–6 và 15 phút tự chấm. Thử làm trên giấy trước khi mở gợi ý.' :
         minutes === 15 ? 'Buổi Tết 15 phút. Làm bài 1–2 trước, giữ bài 3–6 để luyện thêm sau Tết.' :
@@ -122,7 +123,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         main.append(link, node('p', 'Nếu bí, hãy hỏi giáo viên AI trong bài. Sau đó chọn lại “Tự học vào 10” để tiếp tục.', 'muted'));
       }
       const check = node('form');
-      const field = node('label', unit.question);
+      const field = typeset(node('label'), unit.question);
       const answer = node('input');
       answer.required = true;
       answer.placeholder = 'Nhập số, không ghi đơn vị';
@@ -144,7 +145,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         const article = node('section', '', 'study-question');
         article.append(node('h3', 'Bài ' + (index + 1) + ' · ' + stage + ' · ' + points.toLocaleString('vi-VN') + ' điểm'));
         if (index === 0) article.append(check, details('Gợi ý', hint), solution);
-        else article.append(node('p', question), details('Gợi ý', hint), details('Đối chiếu lời giải', worked));
+        else article.append(paragraph(question), details('Gợi ý', hint), details('Đối chiếu lời giải', worked));
         article.append(submitTask(index));
         main.append(article);
       });

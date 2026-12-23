@@ -1,3 +1,4 @@
+import { paragraph } from './math.mjs';
 import { topicPicker } from './topics.mjs';
 
 const route = 'teacher/study/assignments';
@@ -43,16 +44,16 @@ export async function review(host, { node, api, button, queued, status }) {
     const post = (action, fields) => api(route, { action, unit: unit.number, version: unit.version, ...fields });
     const state = node('p', unit.approved ? 'Đã duyệt · ' + new Date(unit.approved * 1000).toLocaleString('vi-VN') :
       'Chưa duyệt · Học sinh chưa nhận được đề từ thầy cô.', 'eyebrow');
-    detail.replaceChildren(state, node('p', unit.topicName, 'muted'), node('h2', unit.title), node('p', unit.focus));
-    if (unit.instruction) detail.append(node('p', unit.instruction));
+    detail.replaceChildren(state, node('p', unit.topicName, 'muted'), node('h2', unit.title), paragraph(unit.focus));
+    if (unit.instruction) detail.append(paragraph(unit.instruction));
     detail.append(node('p', unit.tasks.length + ' bài · Thang điểm 10' +
       (unit.paper !== undefined ? (unit.paper === 0 ? ' · 60 phút' : ' · 120 phút') : ''), 'muted'));
     for (const [i, [points, question, solution, hint, stage]] of unit.tasks.entries()) {
       const article = node('article');
       article.append(node('h3', 'Bài ' + (i + 1) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm'),
-        node('p', question), node('strong', 'Đáp án và hướng dẫn chấm'), node('p', solution));
-      if (i === 0 && unit.answer !== undefined) article.append(node('p', 'Đáp số tự kiểm tra: ' + unit.answer));
-      if (hint) article.append(node('p', 'Gợi ý cho học sinh: ' + hint));
+        paragraph(question), node('strong', 'Đáp án và hướng dẫn chấm'), paragraph(solution));
+      if (i === 0 && unit.answer !== undefined) article.append(paragraph('Đáp số tự kiểm tra: ' + unit.answer));
+      if (hint) article.append(paragraph('Gợi ý cho học sinh: ' + hint));
       detail.append(article);
     }
     function control(text, action, args, message, confirmText) {

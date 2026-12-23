@@ -19,6 +19,12 @@
 .study-question h3 { color: #164c76; }
 .study-question > button { margin-top: 14px; }
 .study-question p, .assignment-review article p { line-height: 1.7; }
+.study-math {
+  font-family: "Cambria Math", math;
+  font-size: 1.18em;
+  math-style: normal;
+  margin: .18em .1em;
+}
 #study select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 #study button { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
