@@ -41,6 +41,7 @@
 }
 
 .assignment-review > .actions { justify-content: space-between; margin-block: 18px; }
+.study-filter { margin-bottom: 14px; }
 .assignment-review .eyebrow { color: #185e56; margin-top: 24px; }
 .assignment-review article { border-left: 4px solid #96b6ed; padding: 16px; background: #f4f7fc; margin: 16px 0; }
 .assignment-review article p:last-child { margin-bottom: 0; }

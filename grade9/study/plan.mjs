@@ -1,95 +1,32 @@
-// Lesson numbers refer to the seeded Toán 9 catalog. Short answers are numeric.
-function task(title, lesson, instruction, question, answer, hint, solution) {
-  return { title, lesson, instruction, question, answer, hint, solution };
-}
+import { session } from '../practice.mjs';
 
-const retries = [
-  ['Đi 90 km, nếu tăng tốc 15 km/h thì đến sớm 1 giờ. Tìm vận tốc ban đầu (km/h).', 30,
-    'Viết hiệu hai thời gian.', '90/x − 90/(x + 15) = 1. Giải được x = 30 hoặc −45, loại nghiệm âm.'],
-  ['Từ P kẻ tiếp tuyến PA với đường tròn tâm O. OP = 13, OA = 5. Đường cao AH của tam giác OAP cắt OP tại H. Tính tích OH × OP.', 25,
-    'So sánh hai tam giác OHA và OAP.', 'Hai tam giác đồng dạng nên OH × OP = OA² = 25.'],
-  ['Sau hai lần giảm 10% và 20%, giá còn 432 nghìn. Giá ban đầu là bao nhiêu nghìn?', 600,
-    'Mỗi lần giảm tính trên giá ngay trước đó.', '0,9 × 0,8x = 432 nên x = 600.'],
-  ['Hai vòi cùng chảy đầy bể trong 6 giờ. Vòi đầu chảy riêng hết 10 giờ. Vòi sau chảy riêng mất mấy giờ?', 15,
-    'Lấy năng suất chung trừ năng suất vòi đầu.', '1/6 − 1/10 = 1/15 bể mỗi giờ.'],
-  ['Hai dây AC, BD cắt nhau trong đường tròn tại I. IA = 5, IC = 12, IB = 4. Tính ID.', 15,
-    'Viết tỉ lệ từ hai tam giác đồng dạng.', 'IA × IC = IB × ID nên ID = 60/4 = 15.']
+const topics = [
+  'Đề tổng hợp',
+  'Xác suất và thống kê',
+  'Rút gọn biểu thức chứa căn bậc hai',
+  'Lập hệ phương trình và phương trình',
+  'Hệ thức Viète',
+  'Hình khối',
+  'Đường tròn và chứng minh hình học',
+  'Bài toán thực tế'
 ];
-const correct = n => task('Chữa đề số ' + n, null,
-  'Mở lại bài làm và đáp án buổi trước. Chọn hai ý mất nhiều điểm nhất. Che đáp án, làm lại rồi ghi nguyên nhân sai và cách tự kiểm tra. Sau 48 giờ hãy thử lại.',
-  ...retries[n - 1]);
 
-export const units = [
-  { title: 'Khảo sát đầu vào', paper: 0 },
-  task('Tìm điểm cần cải thiện', 8, 'Xem đáp án khảo sát. Ghi hai lỗi cần sửa. Nếu dưới 5 điểm, ưu tiên tính toán và phương trình. Từ 8 điểm, thử giải lại bằng cách khác.',
-    'Giá trị nguyên lớn nhất thỏa 5 − 2x ≥ 11 là bao nhiêu?', -3, 'Chia hai vế cho số âm thì đổi chiều.', '−2x ≥ 6 nên x ≤ −3.'),
-  task('Căn thức và điều kiện', 9, 'Viết điều kiện để căn và mẫu có nghĩa. Tự lấy một ví dụ có số âm trong dấu giá trị tuyệt đối.',
-    'Với x = −4, tính √(x²) − x.', 8, '√(x²) = |x|.', '4 − (−4) = 8.'),
-  task('Đo chiều cao', 15, 'Vẽ tam giác vuông, đánh dấu cạnh đối và cạnh kề. Tính cả độ cao mắt.',
-    'Trên mặt đất bằng phẳng, đứng cách chân cột thẳng đứng 12 m, mắt cao 1,5 m, nhìn đỉnh dưới góc nâng 45°. Cột cao bao nhiêu mét?', 13.5, 'Dùng tan 45°.', '12 × 1 + 1,5 = 13,5 m.'),
-  task('Rút gọn biểu thức', 11, 'Phân tích hiệu hai bình phương, ghi điều kiện trước khi rút gọn.',
-    'Tính (x − 16)/(√x − 4) khi x = 9.', 7, 'Tách x − 16 thành hai nhân tử.', 'Với x ≥ 0 và x ≠ 16, biểu thức bằng √x + 4 do x − 16 = (√x − 4)(√x + 4). Thay x = 9 được 7.'),
-  task('Tam giác đồng dạng', 14, 'Vẽ tam giác ABC vuông tại A, đường cao AH. Dùng hai cặp góc bằng nhau để chứng minh ABH và CBA đồng dạng.',
-    'ABC vuông ở A, AH là đường cao, AB = 12, BC = 18. Tính BH.', 8, 'AB/BC = BH/AB.', 'Góc B chung và hai góc vuông cho BH = AB²/BC = 8.'),
-  task('Bất phương trình', 8, 'Giải trên giấy rồi thay hai số ở hai phía của mốc nghiệm để kiểm tra.',
-    'Số nguyên nhỏ nhất thỏa 4 − 3x < −8?', 5, 'Chú ý bất đẳng thức nghiêm ngặt.', 'x > 4 nên số cần tìm là 5.'),
-  task('Tiếp tuyến', 17, 'Vẽ tiếp tuyến PA tại A của đường tròn tâm O. Ghi căn cứ để dùng định lý Pythagore.',
-    'PA là tiếp tuyến tại A của đường tròn tâm O. OP = 13, OA = 5. Tính PA.', 12, 'OA vuông góc PA.', 'PA² = 169 − 25 = 144 nên PA = 12.'),
-  task('Lập hệ phương trình', 4, 'Đặt hai ẩn nguyên không âm. Lập một phương trình số lượng và một phương trình tiền.',
-    '10 vé giá 20 hoặc 30 nghìn, tổng 240 nghìn. Có mấy vé 30 nghìn?', 4, 'Nếu tất cả vé giá 20 nghìn thì thiếu bao nhiêu?', 'Mỗi vé đắt hơn 10 nghìn, số vé là (240 − 200)/10 = 4.'),
-  task('Kiểm tra nền tảng', 3, 'Làm sáu bài trong 45 phút không xem gợi ý. Dành 45 phút còn lại tự chấm, phân loại lỗi và viết lại hai bài mất nhiều điểm nhất.',
-    'Tìm x nếu 2x + y = 16 và x − y = 2.', 6, 'Cộng hai phương trình.', '3x = 18, do đó x = 6 và y = 4.'),
-  task('Ôn nhẹ dịp Tết', 10, 'Dành 15 phút tách thừa số chính phương. Có thể dời buổi nếu nghỉ Tết.',
-    'Tìm a để √72 − √8 = a√2.', 4, '72 = 36 × 2.', '6√2 − 2√2 = 4√2 nên a = 4.'),
-  task('Vẽ hình từ trí nhớ', 16, 'Trong 15 phút, vẽ một dây AB, kẻ OM vuông góc AB từ tâm rồi nhắc lại tính chất trung điểm.',
-    'Trong đường tròn tâm O, OM vuông góc với dây AB tại M. AB = 16, OM = 6. Tính bán kính.', 10, 'AM bằng nửa dây.', 'OA² = 8² + 6² = 100 nên bán kính OA = 10.'),
-  task('Thống kê và xác suất', 24, 'Lập bảng tần số, tính tổng và kiểm tra các tần số tương đối có tổng bằng 100%.',
-    'Chọn đều một trong 40 bạn, có 14 bạn đi xe đạp. Xác suất chọn bạn đi xe đạp là bao nhiêu phần trăm?', 35, 'Lấy 14 chia 40.', '14/40 = 35%.'),
-  task('Góc nội tiếp', 27, 'Vẽ hai góc nội tiếp cùng chắn một cung và góc ở tâm chắn cung đó.',
-    'Cung bị chắn có số đo 146°. Góc nội tiếp bằng bao nhiêu độ?', 73, 'Lấy nửa số đo cung.', '146/2 = 73°.'),
-  task('Vẽ parabol', 19, 'Tìm hệ số, lập bảng với x từ −2 đến 2 rồi vẽ đồ thị đối xứng qua Oy.',
-    'y = ax² đi qua (2, 12). Tính y khi x = −3.', 27, 'Thay tọa độ điểm đã cho.', '4a = 12 nên a = 3 và y = 27.'),
-  task('Bốn điểm cùng thuộc đường tròn', 28, 'Vẽ hai điểm C và D ở hai phía AB sao cho ACB và ADB là các góc vuông. Chỉ ra tâm đường tròn đi qua cả bốn điểm.',
-    'C và D ở hai phía AB, góc ACB và ADB đều vuông. AB = 14. Tính bán kính đường tròn qua A, B, C, D.', 7, 'AB là đường kính.', 'Trung điểm AB cách đều bốn điểm một khoảng bằng 7.'),
-  task('Phương trình bậc hai', 20, 'Giải bằng công thức nghiệm và kiểm tra bằng cách phân tích nhân tử.',
-    'Nghiệm lớn hơn của x² − 9x + 14 = 0?', 7, 'Tìm hai số có tích 14 và tổng 9.', '(x − 7)(x − 2) = 0 nên hai nghiệm là 7 và 2. Nghiệm lớn hơn là 7.'),
-  task('Góc trong tứ giác nội tiếp', 28, 'Vẽ ABCD nội tiếp theo thứ tự, nối AC và BD. Chỉ ra hai cặp góc cùng chắn một cung.',
-    'ABCD nội tiếp theo thứ tự. Góc ABC bằng 112°. Góc ADC bằng bao nhiêu độ?', 68, 'Hai góc đối bù nhau.', '180° − 112° = 68°.'),
-  task('Viète', 21, 'Kiểm tra số nghiệm, viết tổng và tích trước khi biến đổi biểu thức.',
-    'Hai nghiệm của x² − 5x + 3 = 0 có tổng bình phương bằng bao nhiêu?', 19, 'Dùng bình phương của tổng.', 'Δ = 13 > 0. Tổng bình phương là 5² − 2 × 3 = 19.'),
-  task('Chứng minh đẳng thức tích', 17, 'Từ P ngoài đường tròn kẻ tiếp tuyến PT và cát tuyến PAB. Chứng minh PTA và PBT đồng dạng bằng góc chung và góc tạo bởi tiếp tuyến với dây.',
-    'Từ P ngoài đường tròn kẻ tiếp tuyến PT và cát tuyến PAB theo thứ tự. PA = 4, PB = 25. Tính PT.', 10, 'PT/PA = PB/PT.', 'PT² = PA × PB = 100 nên PT = 10.'),
-  task('Chuyển động', 22, 'Lập bảng quãng đường, vận tốc và thời gian. Ghi điều kiện vận tốc dương.',
-    'Đi 60 km, nếu tăng vận tốc thêm 10 km/h thì giảm 1 giờ. Vận tốc ban đầu là bao nhiêu km/h?', 20, '60/x − 60/(x + 10) = 1.', 'x² + 10x − 600 = 0. Loại −30, nhận 20.'),
-  task('Kiểm tra giữa chặng', 26, 'Dành 60 phút làm sáu bài trên giấy. Trong 30 phút tiếp theo, đối chiếu đáp án và làm lại các bước thiếu căn cứ.',
-    'Gieo một xúc xắc cân đối. Có mấy kết quả thuận lợi cho biến cố số chấm nguyên tố?', 3, '1 không phải số nguyên tố.', 'Các kết quả là 2, 3, 5.'),
-  task('Công việc chung', 6, 'Quy ước cả công việc bằng 1. Viết phần việc mỗi người làm được trong một giờ.',
-    'Hai người làm riêng mất 6 giờ và 12 giờ. Cùng làm mất mấy giờ?', 4, 'Cộng hai năng suất.', '1/6 + 1/12 = 1/4 công việc mỗi giờ. Hai người cần 4 giờ.'),
-  task('Hình trụ và hình nón', 31, 'Vẽ thiết diện qua trục. So sánh thể tích hình trụ và hình nón cùng đáy, cùng chiều cao.',
-    'Hình nón bán kính 3, cao 8 có thể tích kπ. Tìm k.', 24, 'Chia thể tích trụ cho 3.', 'k = 3² × 8/3 = 24.'),
-  task('Phần trăm liên tiếp', 4, 'Viết giá mới theo giá cũ sau từng lần thay đổi. Chú ý cơ sở tính phần trăm.',
-    'Áo 500 nghìn giảm 20% rồi tăng 10%. Giá cuối là bao nhiêu nghìn?', 440, 'Nhân lần lượt với 0,8 và 1,1.', '500 × 0,8 × 1,1 = 440.'),
-  task('Thể tích và dung tích', 32, 'Tính thể tích quả cầu rồi đổi cm³ sang lít. Ghi rõ em dùng giá trị nào của π.',
-    'Quả cầu bán kính 10 cm có thể tích bao nhiêu lít, làm tròn đến hai chữ số thập phân?', 4.19, '1 lít = 1 000 cm³.', '4π × 10³ / 3 000 ≈ 4,19 lít.'),
-  task('Giá trị nguyên của biểu thức', 11, 'Đặt t = √x. Xét giới hạn của phân thức rồi thử từng giá trị nguyên có thể.',
-    'Có bao nhiêu x ≥ 0 để 3/(√x + 1) là số nguyên?', 3, 'Biểu thức dương và không vượt quá 3.', 'Vì 0 < 3/(√x + 1) ≤ 3, các giá trị nguyên là 1, 2, 3. Thay từng giá trị vào phương trình được x = 4; x = 0,25; x = 0. Có 3 nghiệm.'),
-  task('Hình tổng hợp', 28, 'Vẽ tam giác ABC vuông ở A, đường cao AH. Chứng minh AHB và CHA đồng dạng rồi suy ra hệ thức về AH.',
-    'ABC vuông ở A, đường cao AH. BH = 9, HC = 16. Tính AH.', 12, 'AH² = BH × HC.', 'AH = √144 = 12.'),
-  { title: 'Thi thử số 1', paper: 1 }, correct(1),
-  task('Sửa lỗi đại số', 10, 'Chọn hai câu sai trong đề 1. Đổi số, giải lại, thử nghiệm vào đề gốc.',
-    'Tìm x nếu √(x + 5) = 4.', 11, 'Bình phương hai vế.', 'x + 5 = 16 nên x = 11.'),
-  task('Lập luận hình học', 27, 'Vẽ ABCD nội tiếp theo thứ tự. Chứng minh hai tam giác tạo bởi hai đường chéo và hai cạnh đối đồng dạng.',
-    'ABCD nội tiếp theo thứ tự. AC và BD cắt tại I. IA = 3, IC = 8, IB = 4. Tính ID.', 6, 'So sánh IAB và IDC.', 'Hai góc đối đỉnh và góc nội tiếp cùng chắn cung BC cho IA × IC = IB × ID.'),
-  { title: 'Thi thử số 2', paper: 2 }, correct(2),
-  task('Tăng tốc tính toán', 21, 'Làm sáu bài trong 45 phút, trong đó dành 5 phút cuối thử lại. Sau đó chữa bài và thử cách giải khác cho hai câu mất nhiều thời gian nhất.',
-    'Hai nghiệm x² − 6x + 7 = 0 có hiệu tuyệt đối bằng √k. Tìm k.', 8, 'Bình phương hiệu bằng bình phương tổng trừ bốn lần tích.', 'k = 36 − 28 = 8.'),
-  task('Tối ưu chi phí', 7, 'Gọi một cạnh là x, biểu diễn diện tích theo x rồi đưa về bình phương.',
-    'Hình chữ nhật có chu vi 40 m. Diện tích lớn nhất bằng bao nhiêu m²?', 100, 'Hai cạnh có tổng 20.', 'x(20 − x) = 100 − (x − 10)² ≤ 100. Dấu bằng khi x = 10.'),
-  { title: 'Thi thử số 3', paper: 3 }, correct(3),
-  { title: 'Thi thử số 4', paper: 4 }, correct(4),
-  { title: 'Thi thử số 5', paper: 5 }, correct(5),
-  task('Ôn sổ lỗi', 8, 'Dành 45 phút giải sáu bài không xem vở và 15 phút đối chiếu từng lỗi với sổ lỗi cá nhân.',
-    'Tìm số nguyên lớn nhất thỏa 3 − 2x > −5.', 3, 'Đổi chiều khi chia cho −2.', 'x < 4 nên chọn 3.'),
-  task('Sẵn sàng đi thi', 14, 'Ôn nhẹ 45 phút. Vẽ một hình quen, kiểm tra dụng cụ và viết thứ tự làm bài. Không học thêm dạng mới sát ngày thi.',
-    'Nếu có 120 phút, dành 10 phút soát bài và 65 phút cho đại số, dữ liệu thì còn mấy phút cho hình?', 45, 'Trừ thời gian đã phân bổ.', '120 − 10 − 65 = 45 phút.')
+const papers = [1, 29, 33, 37, 39, 41];
+const focus = [
+  'Đề tự luyện tham khảo cấu trúc Hà Nội 2026. Tự bấm giờ và soát lại điều kiện, đơn vị, căn cứ hình học.',
+  'Câu I · Phân biệt tần số với tần số tương đối. Ghi rõ không gian mẫu và các kết quả thuận lợi.',
+  'Câu II · Kiểm tra điều kiện của từng mẫu, trình bày phép biến đổi rồi thử lại nghiệm trong đề gốc.',
+  'Câu III · Nêu ẩn, đơn vị, điều kiện. Giải thích từng phương trình bằng dữ kiện của đề và trả lời bằng lời.',
+  'Câu III · Xét điều kiện nghiệm, đặt tổng S và tích P. Kiểm tra mẫu khác 0 trước khi chia.',
+  'Câu IV · Vẽ thiết diện và ghi kích thước. Phân biệt diện tích xung quanh, diện tích toàn phần và thể tích.',
+  'Câu IV · Vẽ hình trên giấy. Ghi căn cứ sau từng kết luận. Với ý khó, thử đi ngược từ điều phải chứng minh.',
+  'Vận dụng thực tế · Chọn mô hình, xét ràng buộc và kiểm tra tính khả thi. Với câu tối ưu, phải chỉ ra phương án đạt cận.'
 ];
+export const units = Array.from({ length: 44 }, (_, index) => {
+  const number = index + 1;
+  const paper = papers.indexOf(number);
+  const unit = paper < 0 ? session(number) : {
+    title: paper ? 'Thi thử số ' + paper : 'Khảo sát sau học kỳ I', paper, topic: 0
+  };
+  return { ...unit, topicName: topics[unit.topic], focus: focus[unit.topic] };
+});

@@ -1,4 +1,5 @@
 import { photoForm, inbox } from './photos.mjs';
+import { topicPicker } from './topics.mjs';
 
 const label = i => 'Tuần ' + (Math.floor(i / 2) + 1) + ' · Buổi ' + (i % 2 + 1);
 export const nextUnit = (rows, units) => units.findIndex((u, i) => !u.locked && !rows.some(row => row.unit === i + 1 && row.completed));
@@ -30,6 +31,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
   const main = node('article', '', 'panel');
   const sidebar = node('aside', '', 'panel');
   const picker = node('select');
+  const filter = topicPicker(node, number => render(number - 1));
   const choose = node('label', 'Chọn tuần và buổi');
   choose.append(picker);
   picker.onchange = () => render(Number(picker.value));
@@ -43,7 +45,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
   history.append(node('summary', 'Ảnh đã nộp và nhận xét của giáo viên'), list);
   const tools = { api, node, button, queued, status };
   history.ontoggle = () => { if (history.open) inbox(list, tools, false); };
-  host.replaceChildren(header, history, choose, grid);
+  host.replaceChildren(header, history, filter.label, choose, grid);
 
   function details(title, text) {
     const block = node('details');
@@ -59,7 +61,8 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     meter.value = completed;
     resume.hidden = nextUnit(rows, units) < 0;
     resume.textContent = completed ? 'Học tiếp' : 'Bắt đầu học';
-    picker.replaceChildren(...units.map((u, j) => {
+    picker.replaceChildren(...filter.options(units, unit).map(u => {
+      const j = u.number - 1;
       const row = rows.find(item => item.unit === j + 1);
       return new Option(label(j) + ' — ' + u.title + (u.locked ? ' · Chưa giao' : ' · Đã giao') + (row?.completed ? ' ✓' : '') + (row?.review ? ' · Cần ôn' : ''), j);
     }));
@@ -78,11 +81,12 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const title = node('h2', unit.title);
     title.tabIndex = -1;
     main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút · ' + unit.tasks.length + ' bài'), 'eyebrow'), title);
+    title.before(node('p', unit.topicName, 'muted'));
     if (unit.locked) {
       main.append(node('p', 'Giáo viên chưa giao buổi này. Khi được giao bài, em chọn “Cập nhật bài được giao”.'));
       return;
     }
-    main.append(node('p', 'Giáo viên giao bài: ' + unit.teachers.map(t => t.name).join(', '), 'muted'));
+    main.append(node('p', 'Giáo viên giao bài: ' + unit.teachers.map(t => t.name).join(', '), 'muted'), node('p', unit.focus));
     const review = node('input');
     review.type = 'checkbox';
     review.checked = Boolean(saved?.review);
@@ -97,8 +101,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       choice.focus();
     });
     if (isPaper) {
-      main.append(node('p', (unit.paper ? 'Đề tự luyện theo dạng tham khảo, không phải đề chính thức. ' : '') +
-        'Đặt đồng hồ, làm trên giấy và ghi rõ từng bước. Chỉ mở hướng dẫn sau khi hết giờ. Đánh dấu câu chưa học để ôn sau.'));
+      main.append(node('p', 'Làm trên giấy và ghi rõ từng bước. Chỉ mở hướng dẫn sau khi hết giờ. Đánh dấu câu chưa học để ôn sau.'));
       const guide = node('details');
       guide.append(node('summary', 'Đã làm xong · Mở hướng dẫn tự chấm'));
       unit.tasks.forEach(([points, question, solution], k) => {
@@ -108,15 +111,15 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       main.append(guide);
     } else {
       main.append(node('p', unit.instruction));
-      if (minutes === 90 && ![10, 22, 35].includes(unit.number)) main.append(node('p',
-        'Dành 10 phút ôn cách làm, 15 phút cho bài 1–2, 20 phút cho bài 3–4, 30 phút cho bài 5–6 và 15 phút tự chấm. Thử làm trên giấy trước khi mở gợi ý.', 'muted'));
+      main.append(node('p', minutes === 90 ?
+        'Dành 10 phút ôn cách làm, 15 phút cho bài 1–2, 20 phút cho bài 3–4, 30 phút cho bài 5–6 và 15 phút tự chấm. Thử làm trên giấy trước khi mở gợi ý.' :
+        minutes === 15 ? 'Buổi Tết 15 phút. Làm bài 1–2 trước, giữ bài 3–6 để luyện thêm sau Tết.' :
+        'Ôn cuối đợt. Chọn bài theo các lỗi còn gặp và dành 10 phút cuối để kiểm tra lại.', 'muted'));
       const lesson = lessons.find(item => item.id === 'toan9-bai-' + unit.lesson);
       if (lesson) {
         const link = button('Mở bài ' + unit.lesson + ' · ' + lesson.title);
         link.onclick = queued(link, () => open(lesson));
         main.append(link, node('p', 'Nếu bí, hãy hỏi giáo viên AI trong bài. Sau đó chọn lại “Tự học vào 10” để tiếp tục.', 'muted'));
-      } else if (!unit.lesson) {
-        main.append(button('Xem lại đề và hướng dẫn chấm', () => render(i - 1)));
       }
       const check = node('form');
       const field = node('label', unit.question);

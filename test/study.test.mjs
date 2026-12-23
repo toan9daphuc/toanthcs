@@ -12,10 +12,10 @@ import { matches, nextUnit } from '../grade9/study/view.mjs';
 test('every standalone study task has its own prompt, hint, solution and share of ten points', () => {
   const prompts = new Set();
   for (const unit of course) {
-    const { number, tasks } = unit;
+    const { tasks } = unit;
     assert.equal(tasks.reduce((sum, [points]) => sum + points, 0), 10, unit.title);
     if (unit.paper !== undefined) continue;
-    assert.equal(tasks.length, [11, 12].includes(number) ? 3 : 6);
+    assert.equal(tasks.length, 6);
     assert.equal(tasks[0][1], unit.question);
     for (const [points, question, solution, hint, stage] of tasks) {
       assert.ok(points > 0 && question && hint && solution && stage, unit.title);
@@ -23,7 +23,16 @@ test('every standalone study task has its own prompt, hint, solution and share o
       prompts.add(question);
     }
   }
-  assert.equal(prompts.size, 222);
+  assert.equal(prompts.size, 228);
+  assert.deepEqual([1,2,3,4,5,6,7].map(t => course.filter(u => u.topic === t).length), [4,6,6,5,4,9,4]);
+  for (const paper of papers) {
+    assert.deepEqual(paper.map(([points]) => points), [1.5, 1.5, 2.5, 4, 0.5]);
+    for (const [, question, solution] of paper) {
+      assert.ok(question && solution && !prompts.has(question));
+      prompts.add(question);
+    }
+  }
+  assert.equal(prompts.size, 258);
 });
 
 test('22 weeks of independent study and self-marking', () => {

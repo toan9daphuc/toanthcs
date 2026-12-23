@@ -1,54 +1,81 @@
-// Each row contains points, a written task and its self-marking guide.
+// Original practice papers. Each row contains points, problem and self-marking guide.
 export const papers = [
+  // Khảo sát
   [
-    [1.5, 'Trong 40 bạn có 8, 18, 10, 4 bạn lần lượt đọc 0, 1, 2, 3 cuốn sách. Tính tần số tương đối của nhóm đọc một cuốn và xác suất chọn ngẫu nhiên được bạn đọc ít nhất hai cuốn.',
-      '18/40 = 45% và (10 + 4)/40 = 35%. Mỗi ý 0,75 điểm.'],
-    [2, 'Rút gọn √48 − 2√12 + √27. Tìm điều kiện, rút gọn A = (x − 9)/(√x − 3) và giải A = 8.',
-      'Mỗi bước 0,5 điểm. Kết quả 3√3. Điều kiện x ≥ 0, x ≠ 9. Phân tích hiệu hai bình phương được A = √x + 3. Suy ra x = 25.'],
-    [2, 'Giải 5 − 2x ≥ 11. Giải hệ x + y = 11 và 2x − y = 4.',
-      'Chia −2 đổi chiều được x ≤ −3 (1 điểm). Cộng hai phương trình được 3x = 15 nên x = 5, y = 6 (1 điểm).'],
-    [1.5, '18 quyển vở giá 8 hoặc 12 nghìn đồng mỗi quyển, tổng 176 nghìn. Tìm số quyển từng loại.',
-      'Mỗi bước 0,5 điểm. Gọi x là số vở loại 8 nghìn, x nguyên từ 0 đến 18. Lập 8x + 12(18 − x) = 176. Có 10 quyển loại 8 và 8 quyển loại 12.'],
-    [3, 'ABC vuông tại A, AB = 6, AC = 8, đường cao AH, trung điểm BC là M. Tính BC, AH. Chứng minh ΔABH ∼ ΔCBA và tính BH. Tìm tâm và bán kính đường tròn ngoại tiếp.',
-      'Mỗi ý 1 điểm. Pythagore cho BC = 10, diện tích cho AH = 4,8. Góc B chung và hai góc vuông cho đồng dạng, BH = AB²/BC = 3,6. Trung tuyến bằng nửa cạnh huyền nên MA = MB = MC = 5.']
-  ]
+    [1.5, "Bốn nhóm điểm [0,5), [5,7), [7,9), [9,10] có tần số 4, 12, a, 6. Nhóm cuối chiếm 15%. Tìm a, lập bảng tần số tương đối và tính xác suất chọn được một bạn đạt từ 7 trở lên.",
+      "N=6/0,15=40, a=18. Các tỉ lệ là 10%, 30%, 45%, 15%. Xác suất 24/40=3/5. Mỗi kết quả 0,5 điểm."],
+    [1.5, "Cho A=(√x+1)/(√x−1), B=2/(√x−1)−4/(x−1). Tìm điều kiện và tính A khi x=9. Rút gọn B. Tìm x để AB=1.",
+      "Mỗi ý 0,5 điểm. x≥0, x≠1, A(9)=2. Quy đồng B=[2(√x+1)−4]/(x−1)=2/(√x+1). AB=2/(√x−1)=1 cho x=9."],
+    [2.5, "Một cửa hàng bán 35 vé loại 30 và 50 nghìn, thu 1,39 triệu. Lập hệ và tìm số vé mỗi loại. Một tổ làm 120 sản phẩm, nếu tăng năng suất thêm 4 sản phẩm/ngày thì sớm một ngày. Tìm năng suất ban đầu. Với hai nghiệm a,b của x²−5x+3=0, tính (a−b)².",
+      "x+y=35, 30x+50y=1390 cho 18 vé rẻ và 17 vé đắt (1 điểm). 120/n−120/(n+4)=1 cho n=20, loại −24 (1 điểm). Δ=13>0, S=5, P=3 nên S²−4P=13 (0,5 điểm)."],
+    [4, "Bình trụ bán kính 5 cm, cao 16 cm chứa nước đến 75% dung tích. Tính số ml nước. ABC vuông ở A, AB=9, AC=12, AH là đường cao. Gọi D,E là hình chiếu của H trên AB,AC. Chứng minh ADHE nội tiếp. Tính AH và DE. Chứng minh AD·AB=AE·AC.",
+      "Nước 0,75·π·25·16=300π ml. ADHE là hình chữ nhật nên nội tiếp. BC=15, AH=9·12/15=7,2=DE. Trong hai tam giác vuông AHB và AHC có AD·AB=AH²=AE·AC. Mỗi phần 1 điểm."],
+    [0.5, "Hình chữ nhật có chu vi 50 m và số đo hai cạnh là số nguyên mét. Tìm diện tích lớn nhất, giải thích vì sao không thể lớn hơn.",
+      "S=x(25−x)=156,25−(x−12,5)². Với x nguyên, bình phương ít nhất 0,25. Hai cạnh 12 và 13 cho 156 m²."],
+  ],
+  // Đề 1
+  [
+    [1.5, "Thời gian đi học theo phút thuộc các nhóm [0,10), [10,20), [20,30), [30,40) có tần số 5, 16, 14, 5. Tính tỉ lệ từ 20 phút trở lên. Rút một thẻ từ 1 đến 40, tính xác suất số ghi trên thẻ chia hết cho 4 hoặc 6.",
+      "Mỗi ý 0,75 điểm. Có 19/40=47,5%. Bội của 4 hoặc 6 có 10+6−3=13 vì có ba bội của 12. Xác suất 13/40."],
+    [1.5, "Với x≥0, x≠4, A=3/(√x+2), B=(x+2√x)/(x−4)−2/(√x−2). Tính A(16), rút gọn B và tìm x để AB nguyên.",
+      "Mỗi ý 0,5 điểm. A(16)=1/2. B=√x/(√x−2)−2/(√x−2)=1. Vì 0<AB≤3/2, chỉ có AB=1, cho x=1."],
+    [2.5, "Đi 120 km, tăng tốc 10 km/h thì giảm 1 giờ. Tìm tốc độ ban đầu. Một lớp mua 32 vở giá 8 hoặc 12 nghìn, tổng 300 nghìn. Tìm số mỗi loại. Với hai nghiệm a,b của x²−7x+8=0, tính a/b+b/a.",
+      "120/x−120/(x+10)=1, x>0 cho x=30 km/h (1 điểm). u+v=32, 8u+12v=300 nên u=21,v=11 (0,75 điểm). Δ=17, S=7,P=8. Giá trị (S²−2P)/P=33/8 (0,75 điểm)."],
+    [4, "Một xô trụ bán kính 15 cm cao 28 cm. Múc mỗi lần 80% dung tích thì cần ít nhất mấy lượt để đủ 90 lít? Cho P ngoài (O;6), OP=10, PA, PB là tiếp tuyến, H=OP∩AB. Chứng minh OAPB nội tiếp. Chứng minh OH·OP=OA² và tính AB. Cát tuyến PCD không qua O có trung điểm dây CD là I. Chứng minh năm điểm O,A,P,B,I đồng viên.",
+      "Mỗi phần 1 điểm. Một lượt 5,04π lít, cần 6 lượt. OAP=OBP=90° nên nội tiếp đường kính OP. OP là trung trực AB, ΔOHA ∼ ΔOAP nên OH=3,6, AH=4,8, AB=9,6. OI vuông góc CD nên OIP=90°, I thuộc đường tròn đường kính OP."],
+    [0.5, "Có 84 m lưới rào ba cạnh vườn tựa tường. Cạnh vuông góc với tường dài không quá 18 m. Tìm diện tích lớn nhất.",
+      "S=x(84−2x)=882−2(x−21)². Vì x≤18 nên lớn nhất tại x=18, bằng 864 m²."],
+  ],
+  // Đề 2
+  [
+    [1.5, "Biểu đồ quạt cho biết 72° ứng với 16 bạn đi bộ, 135° ứng với nhóm đi xe đạp. Tính số bạn đi xe đạp. Gieo hai xúc xắc cân đối khác màu, tính xác suất tổng là 9 hoặc 10.",
+      "72° ứng với 16 nên có 80 bạn, nhóm xe đạp 80·135/360=30 (0,75 điểm). Tổng 9 có 4 cặp, tổng 10 có 3 cặp, xác suất 7/36 (0,75 điểm)."],
+    [1.5, "Đặt t=√x, x≥0, x≠9. Cho A=(t−3)/(t+1), B=(t+3)/(t−3)−6/(t−3). Tính A khi x=16. Rút gọn B. Tìm x nguyên để AB<0 và AB≥−1.",
+      "A=1/5. B=1. Điều kiện −1≤(t−3)/(t+1)<0 cho 1≤t<3, suy ra x từ 1 đến 8. Mỗi ý 0,5 điểm."],
+    [2.5, "Một đội làm 240 sản phẩm, tăng 4 sản phẩm/ngày thì sớm 2 ngày. Tìm năng suất ban đầu. Hai kho có 150 tấn, chuyển 10 tấn từ A sang B thì B gấp đôi A. Tìm số ban đầu. Với hai nghiệm u,v của x²−6x+4=0, tính (u+1)/(v+1)+(v+1)/(u+1).",
+      "240/x−240/(x+4)=2 cho x=20 (1 điểm). a+b=150, b+10=2(a−10) cho a=60,b=90 (0,75 điểm). Δ=20, S=6,P=4. Tử chung 36−8+12+2=42, mẫu 4+6+1=11, được 42/11 (0,75 điểm)."],
+    [4, "Một nón đường sinh 13 cm, bán kính 5 cm. Tính thể tích và diện tích xung quanh. Tam giác ABC nhọn có AB<AC, hai đường cao BE, CF cắt tại H. Chứng minh BCEF nội tiếp. Chứng minh AE·AC=AF·AB. Đường kính AK của (ABC) và trung điểm M của BC được dựng thêm. Chứng minh H,M,K thẳng hàng.",
+      "Mỗi phần 1 điểm. Chiều cao 12 cm, V=100π cm³, diện tích 65π cm². BEC=BFC=90° nên nội tiếp. AEF=ABC do cùng bù CEF, góc A chung cho ΔAEF ∼ ΔABC nên có tích. BK song song CH và CK song song BH do cùng vuông góc AB, AC tương ứng. BHCK là hình bình hành, M là trung điểm HK."],
+    [0.5, "Một cơ sở nhận làm 720 sản phẩm. Mỗi người làm 6 sản phẩm/ngày, phí thuê nhà xưởng 5 triệu/ngày và thưởng 1 triệu/người cho cả đợt. Chọn số ngày và số người nguyên dương để chi phí thấp nhất.",
+      "nd≥120 nên (5d+n)²≥20dn≥2400. Chi phí nguyên ≥49 triệu. Chọn d=5, n=24 được 49 triệu và đủ sản lượng."],
+  ],
+  // Đề 3
+  [
+    [1.5, "Số sách mượn 0,1,2,3 cuốn có tần số 6,a,12,4 trong nhóm 40 em. Tính a và tỉ lệ mượn ít nhất hai cuốn. Một túi có 3 bi đỏ, 4 bi xanh, rút đều hai bi không hoàn lại. Tính xác suất khác màu.",
+      "a=18, tỉ lệ 16/40=40% (0,75 điểm). Có 21 cặp, 3·4=12 cặp khác màu, xác suất 4/7 (0,75 điểm)."],
+    [1.5, "Với x>0, x≠1, đặt A=(√x+1)/√x, B=1/(√x−1)−2/(x−1). Tính A(4). Rút gọn B. Tìm mọi x để AB≥2.",
+      "A(4)=3/2. B=(√x−1)/(x−1)=1/(√x+1). AB=1/√x≥2 khi 0<x≤1/4. Mỗi ý 0,5 điểm."],
+    [2.5, "Hai mặt hàng giá gốc tổng 900 nghìn, giảm lần lượt 10% và 20% thì trả 770 nghìn. Tìm giá từng món. Hình chữ nhật có diện tích 180 m², dài hơn rộng 3 m. Tính kích thước. Hai nghiệm a,b của x²−4x+2=0, tính a³+b³.",
+      "x+y=900, 0,9x+0,8y=770 nên x=500, y=400 nghìn (1 điểm). t(t+3)=180, chọn t=12, chiều dài 15 m (0,75 điểm). Δ=8, S=4,P=2 cho S³−3PS=40 (0,75 điểm)."],
+    [4, "Quả cầu bán kính 6 cm chìm hoàn toàn trong bình trụ bán kính 10 cm đủ cao. Nước dâng bao nhiêu? Đường tròn đường kính AB=10 có C trên đường tròn, AC=6. Tiếp tuyến ở A,C gặp tại P. Chứng minh OAPC nội tiếp với O là tâm. Tính OP, PA. D là điểm đối diện C trên đường tròn. Chứng minh BD vuông góc OP và tính BD.",
+      "Mỗi phần 1 điểm. Nước dâng 288π/(100π)=2,88 cm. Hai góc vuông tại A,C cho nội tiếp. OP là trung trực AC, chân H có AH=3, OH=4. OA²=OH·OP nên OP=25/4, PA=15/4. Tứ giác ACBD là hình chữ nhật vì hai đường chéo AB,CD bằng nhau cắt tại trung điểm. BD song song AC và BD=6. Do đó BD vuông góc OP."],
+    [0.5, "Một rạp bán 80 vé giá 120 nghìn. Mỗi lần giảm 5 nghìn bán thêm 5 vé. Sức chứa 120 chỗ. Tìm giá vé để doanh thu lớn nhất với số lần giảm nguyên không âm.",
+      "Với n≤8, R=(120−5n)(80+5n)=10000−25(n−4)² nghìn. Khi n>8 rạp kín và giá giảm tiếp. Tối ưu n=4, giá 100 nghìn."],
+  ],
+  // Đề 4
+  [
+    [1.5, "Khảo sát hai lớp có 36 và 44 học sinh, lần lượt có 18 và 22 bạn tham gia câu lạc bộ. Tính tỉ lệ chung, góc quạt biểu diễn nhóm không tham gia. Rút hai thẻ khác nhau từ 1 đến 6. Tính xác suất hiệu tuyệt đối bằng 2.",
+      "40/80=50%, góc quạt 180° (0,75 điểm). Có 15 cặp, thuận lợi (1,3),(2,4),(3,5),(4,6), xác suất 4/15 (0,75 điểm)."],
+    [1.5, "Với t=√x>0, t≠2, cho A=t/(t+2), B=(1/(t−2)−1/(t+2))·(t²−4)/4. Tính A khi x=36, rút gọn B và tìm x để A/B=2/3.",
+      "A=3/4. Hiệu bằng 4/(t²−4) nên B=1. 3t=2t+4 cho t=4, x=16. Mỗi phần 0,5 điểm."],
+    [2.5, "Hai vòi chung đầy bể sau 4 giờ, vòi đầu riêng nhanh hơn vòi sau 6 giờ. Tìm thời gian mỗi vòi. Một xe đi 160 km gồm hai đoạn với tốc độ 40 và 60 km/h, hết 3 giờ. Tìm độ dài hai đoạn. Cho a,b là nghiệm x²−5x+5=0. Tính 1/(a−1)+1/(b−1).",
+      "1/t+1/(t+6)=1/4 cho t=6, vòi sau 12 giờ (1 điểm). x+y=160, x/40+y/60=3 cho x=40, y=120 km (0,75 điểm). Δ=5, mẫu chung P−S+1=1, tử S−2=3 nên kết quả 3 (0,75 điểm)."],
+    [4, "Một bồn gồm trụ dài 3 m và hai đầu bán cầu bán kính 0,5 m. Tính dung tích lít. Trên nửa đường tròn đường kính AB lấy C,D theo thứ tự A,C,D,B. AC và BD gặp tại P, AD và BC gặp tại H. Chứng minh P,C,H,D nội tiếp. Chứng minh PA·PC=PB·PD. Gọi M là trung điểm AB. Chứng minh PH vuông góc AB và tìm điều kiện để P,H,M thẳng hàng.",
+      "Mỗi phần 1 điểm. V=1000π(3/4+1/6)=2750π/3 lít. PCH=PDH=90° nên nội tiếp đường kính PH. Hai tam giác PAD và PBC đồng dạng do góc P chung và PAD=PBC cùng chắn CD, cho hệ thức. H là trực tâm PAB nên PH vuông góc AB. PH qua M khi và chỉ khi PA=PB vì đó là trung trực AB."],
+    [0.5, "Người ta gấp hai mép dọc của tấm tôn rộng 60 cm lên vuông góc với đáy để làm máng chữ U có hai thành bằng nhau. Tìm chiều cao để tiết diện chứa nước lớn nhất.",
+      "S=x(60−2x)=450−2(x−15)² nên x=15 cm. Tiết diện lớn nhất 450 cm²."],
+  ],
+  // Đề 5
+  [
+    [1.5, "Một đội có 50 bạn, thời gian chạy thuộc [10,12), [12,14), [14,16), [16,18) giây với tần số 6, 19, a, 8. Tìm a và xác suất chọn bạn chạy dưới 14 giây. Gieo hai xúc xắc cân đối khác màu, tính xác suất tổng chia hết cho 5.",
+      "a=17, xác suất 25/50=1/2 (0,75 điểm). Tổng 5 có 4 cặp, tổng 10 có 3 cặp nên xác suất 7/36 (0,75 điểm)."],
+    [1.5, "Với t=√x≥0, t≠1, cho A=(t+1)/(t+2), B=(t²−1)/(t−1)−t. Tính A(9), rút gọn B. Tìm mọi x nguyên để 3AB là số nguyên.",
+      "A=4/5. B=t+1−t=1. Vì 3AB=3−3/(t+2) thuộc [1,5;3), giá trị nguyên duy nhất có thể là 2, cho t=1 bị loại. Không có x. Mỗi phần 0,5 điểm."],
+    [2.5, "Ca nô đi 36 km xuôi và 36 km ngược hết 5 giờ, dòng chảy 3 km/h. Tìm vận tốc riêng. Trộn 10 lít dung dịch 12% từ dung dịch 8% và 18%, giả sử thể tích cộng được và phần trăm theo thể tích. Tìm lượng mỗi loại. Hai nghiệm a,b của x²−3x−1=0, tính a⁴+b⁴.",
+      "36/(v+3)+36/(v−3)=5 cho 5v²−72v−45=0, v>3 nên v=15 km/h (1 điểm). x+y=10, 0,08x+0,18y=1,2 cho 6 và 4 lít (0,75 điểm). S=3, P=−1, a²+b²=11 nên tổng bậc bốn bằng 121−2=119 (0,75 điểm)."],
+    [4, "Một nón có bán kính 9 cm, chiều cao 12 cm. Cắt bỏ nón nhỏ đồng dạng ở đỉnh có chiều cao 4 cm, mặt cắt song song đáy. Tính thể tích phần còn lại. Tam giác ABC nhọn không cân có trực tâm H, đường cao BE, CF, tâm ngoại tiếp O. Chứng minh AEHF nội tiếp. Chứng minh ΔAEF ∼ ΔABC. Dựng đường kính AA′, BB′ và CC′, gọi M,N,P là trung điểm BC,CA,AB. Chứng minh A′M,B′N,C′P đồng quy.",
+      "Mỗi phần 1 điểm. Nón nhỏ bán kính 3 cm do đồng dạng, phần còn lại 324π−12π=312π cm³. AEH=AFH=90° nên nội tiếp. BCEF nội tiếp đường kính BC nên AEF=ABC do cùng bù CEF, lại có góc A chung. BA′ song song CH và CA′ song song BH nên BHCA′ là hình bình hành, M là trung điểm HA′. Tương tự N,P là trung điểm HB′, HC′, ba đường cùng qua H."],
+    [0.5, "Một đội cần sản xuất 900 sản phẩm, mỗi người làm 5 sản phẩm/ngày. Chi phí mỗi ngày 4 triệu, thưởng mỗi người 1 triệu cả đợt. Chọn số ngày và số người nguyên dương để tổng chi phí nhỏ nhất, có thể dư công suất.",
+      "nd≥180 nên (4d+n)²≥16nd≥2880. Chi phí nguyên ít nhất 54 triệu vì 53²<2880. Chọn d=6,n=30 đủ 900 sản phẩm, chi phí 54 triệu."],
+  ],
 ];
-
-const geometry = [
-  ['ABC vuông ở A, AB = 9, AC = 12, đường cao AH. Tính BC và AH. Chứng minh ΔABH ∼ ΔCBA để tính BH. Gọi D, E là hình chiếu của H lên AB, AC. Chứng minh ADHE nội tiếp và tính DE.',
-    'BC = 15, AH = 108/15 = 7,2. Góc B chung và hai góc vuông cho BH = AB²/BC = 5,4. ADHE có ba góc vuông nên là hình chữ nhật nội tiếp, DE = AH = 7,2.'],
-  ['Từ P ngoài đường tròn (O) kẻ hai tiếp tuyến PA, PB. OP = 10, OA = 6. Chứng minh PAOB nội tiếp và tính PA. Chứng minh OP là trung trực AB. Gọi H là giao của OP với AB, tính OH và AB.',
-    'Hai góc tại A, B vuông nên cùng chắn đường kính OP, PA = 8. O và P cùng cách đều A, B nên OP là trung trực. ΔOHA ∼ ΔOAP cho OH = 36/10 = 3,6. AH = 4,8 nên AB = 9,6.'],
-  ['Cho đường tròn đường kính AB = 10, C nằm trên đường tròn, AC = 6. Tính BC. Tiếp tuyến tại A và C cắt nhau ở P. Chứng minh OP vuông góc AC tại trung điểm H (O là tâm). Tính OP và PA.',
-    'Góc ACB vuông nên BC = 8. OA = OC và PA = PC nên OP là trung trực. AH = 3, OH = 4. ΔOHA ∼ ΔOAP cho OP = 25/4, PA = 15/4.'],
-  ['ABC nhọn, hai đường cao BE và CF cắt nhau tại H. Chứng minh BCEF nội tiếp. Chứng minh ΔAEF ∼ ΔABC. Với AB = 10, AC = 12, AE = 6, tính AF và tỉ số diện tích AEF so với ABC.',
-    'Góc BEC và BFC vuông, cùng chắn đường kính BC. Góc AEF bằng ABC vì cùng bù góc CEF, góc A chung. AE/AB = AF/AC = 0,6 nên AF = 7,2. Tỉ số diện tích bằng 0,36.'],
-  ['Hai dây AC, BD của đường tròn cắt nhau ở I bên trong. Chứng minh ΔIAB ∼ ΔIDC. Cho IA = 4, IC = 9, IB = 6, tính ID. Chứng minh tâm O thuộc đường thẳng AC nếu AC là đường trung trực BD. Trong dữ kiện trên, AC có thể là đường kính không? Giải thích.',
-    'Góc đối đỉnh và góc nội tiếp cùng chắn cung BC cho đồng dạng. IA × IC = IB × ID nên ID = 6. O cách đều B, D nên thuộc trung trực BD. AC có thể là đường kính khi hai dây vuông góc, lấy O là trung điểm AC, OI = 2,5 và OB² = 2,5² + 6² = 6,5².']
-];
-
-const applied = [
-  ['Đi 120 km. Nếu tăng tốc thêm 10 km/h thì giảm 1 giờ. Tìm vận tốc ban đầu.', '120/x − 120/(x + 10) = 1 với x > 0 cho x = 30 km/h.'],
-  ['Một đội làm 240 sản phẩm. Mỗi ngày làm thêm 4 sản phẩm thì xong sớm 2 ngày. Tìm năng suất ban đầu.', '240/x − 240/(x + 4) = 2 với x > 0 cho x = 20 sản phẩm/ngày.'],
-  ['Một món hàng giảm 20% rồi giảm thêm 10% còn 360 nghìn. Tìm giá ban đầu.', '0,8 × 0,9x = 360 cho x = 500 nghìn.'],
-  ['Hai vòi cùng chảy đầy bể trong 4 giờ. Vòi đầu chảy riêng hết 6 giờ. Tính thời gian vòi sau chảy riêng.', '1/x = 1/4 − 1/6 = 1/12 nên cần 12 giờ.'],
-  ['Một mảnh đất hình chữ nhật rộng kém dài 5 m, diện tích 150 m². Tính kích thước.', 'x(x + 5) = 150 với x > 0 cho chiều rộng 10 m, dài 15 m.']
-];
-
-for (let i = 0; i < 5; i++) {
-  const a = i + 2;
-  const r = a + 1;
-  const cone = i % 2 === 1;
-  papers.push([
-    [1.5, `Có 50 thẻ đánh số từ 1 đến 50. Tô đỏ ${a * 5} thẻ, còn lại tô xanh. Tính tần số tương đối của màu xanh. Rút đều một thẻ, tính xác suất số trên thẻ chia hết cho ${a}.`,
-      `Mỗi ý 0,75 điểm. Tỉ lệ xanh là (50 − ${a * 5})/50 = ${100 - a * 10}%. Có ${Math.floor(50/a)} bội nên xác suất là ${Math.floor(50/a)}/50.`],
-    [1.5, `Với x ≥ 0, x ≠ ${a*a}, đặt A = (x − ${a*a})/(√x − ${a}) và B = ${r}/(√x + ${a}). Tính A khi x = ${r*r}. Rút gọn A. Tìm x để B nguyên.`,
-      `Mỗi ý 0,5 điểm. A = ${r+a} tại giá trị đã cho. Hiệu hai bình phương cho A = √x + ${a}. Vì 0 < B ≤ ${r}/${a} < 2, B nguyên khi B = 1 nên x = 1.`],
-    [2.5, `${applied[i][0]} Có 20 vé loại 30 và 50 nghìn, tổng ${600+20*r} nghìn. Tìm số vé mỗi loại. Với hai nghiệm của x² − ${a+1}x + ${a} = 0, tính tổng bình phương hai nghiệm bằng Viète.`,
-      `${applied[i][1]} (1 điểm) Gọi n là số vé đắt, 600 + 20n = ${600+20*r}, có ${r} vé đắt và ${20-r} vé rẻ (0,75 điểm). Tổng bình phương bằng ${a+1}² − 2 × ${a} = ${a*a+1} (0,75 điểm).`],
-    [4, `Một vật hình ${cone ? 'nón' : 'trụ'} bán kính đáy ${r} cm, cao 12 cm. Tính thể tích theo π và đổi ra lít. Bài hình phẳng: ${geometry[i][0]}`,
-      `Thể tích bằng π × ${r}² × 12${cone ? '/3' : ''} = ${r*r*(cone ? 4 : 12)}π cm³, chia 1 000 để đổi sang lít (1 điểm). Hình phẳng, mỗi phần 1 điểm. ${geometry[i][1]}`],
-    [0.5, `Dùng ${4*r} m lưới rào ba cạnh một vườn chữ nhật cạnh tường. Tìm diện tích lớn nhất.`,
-      `Gọi x là chiều rộng vuông góc tường. Diện tích x(${4*r} − 2x) = ${2*r*r} − 2(x − ${r})², lớn nhất ${2*r*r} m² khi x = ${r} m.`]
-  ]);
-}

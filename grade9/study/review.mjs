@@ -1,3 +1,5 @@
+import { topicPicker } from './topics.mjs';
+
 const route = 'teacher/study/assignments';
 const studentLabel = s => s.name + ' · Lớp ' + s.class_name + ' · ' + s.username;
 
@@ -7,6 +9,7 @@ export async function review(host, { node, api, button, queued, status }) {
   root.append(node('h2', 'Duyệt đề tự học vào 10'),
     node('p', 'Xem đề và hướng dẫn chấm, sau đó duyệt từng buổi. Chỉ học sinh được giao mới mở được bài. Khi nội dung thay đổi, cần duyệt và giao lại.'));
   const picker = node('select');
+  const filter = topicPicker(node, populate);
   const heading = node('label', 'Chọn buổi để xem trước');
   heading.append(picker);
   const detail = node('div');
@@ -14,7 +17,7 @@ export async function review(host, { node, api, button, queued, status }) {
   const actions = node('div', '', 'actions');
   const count = node('strong');
   actions.append(count, reload);
-  root.append(actions, heading, detail);
+  root.append(actions, filter.label, heading, detail);
   let units;
   let username = '';
   let generation = 0;
@@ -24,8 +27,11 @@ export async function review(host, { node, api, button, queued, status }) {
     if (request !== generation || !host.contains(root)) return;
     units = latest;
     count.textContent = units.filter(u => u.approved).length + '/44 buổi đã duyệt';
-    picker.replaceChildren(...units.map((u, i) => new Option(
-      'Tuần ' + Math.ceil(u.number / 2) + ' · Buổi ' + (i % 2 + 1) + ' — ' + u.title +
+    populate(number);
+  }
+  function populate(number) {
+    picker.replaceChildren(...filter.options(units, units[number - 1]).map(u => new Option(
+      'Tuần ' + Math.ceil(u.number / 2) + ' · Buổi ' + ((u.number - 1) % 2 + 1) + ' — ' + u.title +
       (u.students.length ? ' · Đã giao ' + u.students.length : u.approved ? ' · Đã duyệt' : ' · Chưa duyệt'), u.number)));
     picker.value = number;
     render();
@@ -37,7 +43,7 @@ export async function review(host, { node, api, button, queued, status }) {
     const post = (action, fields) => api(route, { action, unit: unit.number, version: unit.version, ...fields });
     const state = node('p', unit.approved ? 'Đã duyệt · ' + new Date(unit.approved * 1000).toLocaleString('vi-VN') :
       'Chưa duyệt · Học sinh chưa nhận được đề từ thầy cô.', 'eyebrow');
-    detail.replaceChildren(state, node('h2', unit.title));
+    detail.replaceChildren(state, node('p', unit.topicName, 'muted'), node('h2', unit.title), node('p', unit.focus));
     if (unit.instruction) detail.append(node('p', unit.instruction));
     detail.append(node('p', unit.tasks.length + ' bài · Thang điểm 10' +
       (unit.paper !== undefined ? (unit.paper === 0 ? ' · 60 phút' : ' · 120 phút') : ''), 'muted'));

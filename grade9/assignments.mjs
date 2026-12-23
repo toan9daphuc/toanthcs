@@ -1,9 +1,8 @@
 import { units } from './study/plan.mjs';
 import { papers } from './study/papers.mjs';
-import { practice } from './practice.mjs';
 
 export const course = units.map((unit, i) => ({
-  ...unit, number: i + 1, tasks: unit.paper === undefined ? practice(unit, i + 1) : papers[unit.paper]
+  ...unit, number: i + 1, tasks: unit.tasks ?? papers[unit.paper]
 }));
 
 // A revised problem, key or marking scheme requires fresh approval and assignment.
@@ -38,7 +37,7 @@ export async function assignments({ db, session, teacher, method, data, fail, fi
         const teachers = assigned.filter(row => row.version === current).map(({ id, name }) => ({ id, name }));
         if (teachers.length) return { ...unit, teachers };
       }
-      return { number: unit.number, title: unit.title, locked: true };
+      return { number: unit.number, title: unit.title, topic: unit.topic, topicName: unit.topicName, locked: true };
     })));
   }
   const owner = session.teacher_id;
