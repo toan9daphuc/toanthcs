@@ -394,7 +394,7 @@ async function askTutor(db, env, studentId, data) {
   if (!answer) fail(502, 'Giáo viên AI chưa trả lời được câu hỏi này.');
   return json({ answer });
 }
-async function api(request, env, path, ctx) {
+async function api(request, env, path, ctx, photos) {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') fail(405, 'Phương thức không được hỗ trợ.');
   if (path === '/api/exam-bank/sync' && method === 'POST') {
@@ -405,7 +405,9 @@ async function api(request, env, path, ctx) {
   }
   const binaryUpload = path === '/api/teacher/documents/generate' || path === '/api/teacher/lessons/generate';
   const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|lessons\/[\w-]+\/pause|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
-  const data = method === 'POST' && !binaryUpload ? await body(request, false, expandedBody ? 500000 : undefined) : {};
+  const photoRoute = photos && (path === '/api/study/photos' || path === '/api/teacher/study/photos');
+  const data = method === 'POST' && !binaryUpload ? await body(request, false,
+    photoRoute && path === '/api/study/photos' ? 900000 : expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');
@@ -423,6 +425,12 @@ async function api(request, env, path, ctx) {
   }
   const session = await currentSession(db, request);
   if (!session) fail(401, 'Vui lòng đăng nhập.');
+  if (photoRoute) {
+    const teacher = path.startsWith('/api/teacher/');
+    if (session.role !== (teacher ? 'teacher' : 'student')) fail(403, 'Không có quyền xem bài.');
+    return photos({ db, session, teacher, method, data, params: new URL(request.url).searchParams,
+      ai: env.AI, ctx, fail, field, limit, json });
+  }
   if (path === '/api/session' && method === 'GET') return json({
     role: session.role, name: session.name, class_name: session.class_name,
     ...(session.teacher_id ? { teacher_id: session.teacher_id } : {}),
@@ -557,16 +565,17 @@ async function api(request, env, path, ctx) {
   if (response) return response;
   fail(404, 'Không tìm thấy chức năng.');
 }
-export default {
+export const createWorker = photos => ({
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return await api(request, env, path, ctx);
+      return await api(request, env, path, ctx, photos);
     } catch (error) {
       if (error instanceof ApiError) return json({ error: error.message }, error.status);
       console.error('API failure', error.name);
       return json({ error: 'Hệ thống đang bận. Vui lòng thử lại.' }, 500);
     }
   }
-};
+});
+export default createWorker();

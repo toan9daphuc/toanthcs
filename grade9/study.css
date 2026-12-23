@@ -21,3 +21,17 @@
   .study-header, .study-grid { grid-template-columns: minmax(0, 1fr); }
   .study-save button { width: 100%; }
 }
+
+.photo-history { margin-bottom: 18px; }
+.photo-history h2, .photo-box h3 { margin-top: 20px; }
+.photo-box, .photo-grid > *, .photo-box form, .photo-box input { min-width: 0; max-width: 100%; }
+.photo-box img { display: block; max-width: 100%; margin: auto; }
+.photo-box p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.photo-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 15px 0; border-bottom: 1px solid var(--border); }
+.photo-row p { color: var(--muted); margin: 4px 0; }
+.photo-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; }
+.photo-viewer { max-height: 80vh; overflow: auto; background: #f3f6fb; align-self: start; }
+.photo-viewer.zoom img { max-width: none; width: 200%; }
+@media (max-width: 760px) {
+  .photo-grid { grid-template-columns: minmax(0, 1fr); }
+}

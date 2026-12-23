@@ -4,7 +4,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "toan9.toanthayphuc.com", "custom_domain": true }],
-  "main": ".toan9/src/worker.mjs",
+  "main": ".toan9/grade9/photos.mjs",
   "compatibility_date": "2026-12-12",
   "assets": { "directory": "./.toan9/public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "ai": { "binding": "AI" },

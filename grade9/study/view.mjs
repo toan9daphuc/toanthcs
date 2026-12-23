@@ -1,5 +1,6 @@
 import { units } from './plan.mjs';
 import { papers } from './papers.mjs';
+import { photoForm, inbox } from './photos.mjs';
 
 const label = i => 'Tuần ' + (Math.floor(i / 2) + 1) + ' · Buổi ' + (i % 2 + 1);
 export const nextUnit = rows => units.findIndex((_, i) => !rows.some(row => row.unit === i + 1 && row.completed));
@@ -31,7 +32,12 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
   sidebar.append(node('h3', 'Cần ôn lại'), reviewList, node('h3', 'Điểm tự chấm'), results,
     node('p', 'Sau 48 giờ, làm lại câu sai trên giấy trắng. Sau 7 ngày, đổi số và thử lại. Khi làm đúng cả hai lần, bỏ dấu cần ôn và lưu.', 'muted'));
   grid.append(main, sidebar);
-  host.replaceChildren(header, choose, grid);
+  const history = node('details', '', 'photo-history panel');
+  const list = node('div');
+  history.append(node('summary', 'Ảnh đã nộp và nhận xét của giáo viên'), list);
+  const tools = { api, node, button, queued, status };
+  history.ontoggle = () => { if (history.open) inbox(list, tools, false); };
+  host.replaceChildren(header, history, choose, grid);
 
   function details(title, text) {
     const block = node('details');
@@ -165,7 +171,9 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         save.disabled = finish.disabled = false;
       }
     };
-    main.append(form);
+    main.append(photoForm(tools, i, () => {
+      if (history.open) inbox(list, tools, false);
+    }), form);
   }
   function titleFocus() { main.querySelector('h2').focus(); }
   render(Math.max(0, nextUnit(rows)));

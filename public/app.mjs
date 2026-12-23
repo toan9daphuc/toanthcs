@@ -127,6 +127,8 @@ function show(value) {
       el('lessons').replaceChildren();
       el('answer').textContent = '';
     } else if (role === 'teacher') {
+      el('photos-panel')?.replaceChildren();
+      if (el('photos-panel')) showPanel('lessons-panel');
       el('manage-lessons').replaceChildren();
       el('manage-lesson-search').value = '';
       el('teacher-name').textContent = '';
@@ -544,6 +546,16 @@ function showPanel(id) {
   for (const panel of document.querySelectorAll('[data-workspace-panel]')) panel.hidden = panel.id !== id;
 }
 for (const item of panelButtons) {
+  if (item.dataset.panel === 'photos-panel') {
+    item.onclick = queued(item, async () => {
+      const current = session;
+      const { inbox } = await import('./study/photos.mjs');
+      if (current !== session) return;
+      showPanel('photos-panel');
+      inbox(el('photos-panel'), tools, true, current.teacher_id);
+    });
+    continue;
+  }
   item.onclick = role === 'teacher' && item.dataset.panel === 'results-panel' ? queued(item, async () => {
     showPanel('results-panel');
     await classroom.loadResults();

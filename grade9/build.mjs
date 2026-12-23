@@ -51,6 +51,19 @@ if (grade === '9') {
   writeFileSync(index, html);
   cpSync('grade9/study', out + '/public/study', { recursive: true });
   cpSync('grade9/study.css', out + '/public/study.css');
+  const teacher = out + '/public/teacher/index.html';
+  const review = read(teacher)
+    .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>')
+    .replace('<button type="button" class="quiet" data-panel="results-panel">',
+      '<button type="button" class="quiet" data-panel="photos-panel">Chấm bài ảnh</button>\n$&')
+    .replace('<section id="results-panel"', '<section id="photos-panel" class="panel workspace-panel" data-workspace-panel hidden></section>\n$&');
+  assert(review.includes('data-panel="photos-panel"') && review.includes('id="photos-panel"'));
+  writeFileSync(teacher, review);
+  const headers = out + '/public/_headers';
+  writeFileSync(headers, read(headers).replace("default-src 'self';", "default-src 'self'; img-src 'self' data:;"));
+  for (const name of ['photos.mjs', 'study/plan.mjs', 'study/papers.mjs']) {
+    cpSync('grade9/' + name, out + '/grade9/' + name);
+  }
 }
 const statements = [];
 function insert(table, fields) {
@@ -109,5 +122,8 @@ if (grade === '9') {
   const study = read('grade9/study.sql');
   db.exec(study);
   writeFileSync(out + '/migrations/0005_study.sql', study);
+  const photos = read('grade9/photos.sql');
+  db.exec(photos);
+  writeFileSync(out + '/migrations/0006_photos.sql', photos);
 }
 db.close();
