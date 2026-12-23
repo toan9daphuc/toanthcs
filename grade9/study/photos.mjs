@@ -1,6 +1,3 @@
-import { units } from './plan.mjs';
-import { papers } from './papers.mjs';
-
 async function compress(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) {
     throw Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 15 MB.');
@@ -25,9 +22,9 @@ async function compress(file) {
   } finally { source.close(); }
 }
 
-export function photoForm({ node, api }, i, onSent) {
+export function photoForm({ node, api }, i, unit, onSent) {
   const box = node('details', '', 'photo-box');
-  const unit = units[i];
+
   const form = node('form');
   const teacher = node('select');
   const question = node('select');
@@ -43,7 +40,7 @@ export function photoForm({ node, api }, i, onSent) {
   preview.alt = 'Ảnh bài giải trước khi gửi';
   preview.hidden = true;
   message.setAttribute('role', 'status');
-  const tasks = unit.paper === undefined ? [[10, unit.question]] : papers[unit.paper];
+  const tasks = unit.tasks;
   tasks.forEach(([points], index) => question.add(new Option(
     (unit.paper === undefined ? 'Câu tự kiểm tra' : 'Bài ' + (index + 1)) + ' · ' + points + ' điểm', index + 1)));
   question.onchange = () => { prompt.textContent = tasks[question.selectedIndex][1]; };
@@ -57,19 +54,7 @@ export function photoForm({ node, api }, i, onSent) {
   form.append(preview, send, message);
   box.append(node('summary', 'Nộp ảnh bài giải để chấm'), node('p',
     'Chụp trọn một bài trong một ảnh, không để lộ tên, khuôn mặt hoặc thông tin liên hệ. Ảnh được lưu cùng bài nộp và chuyển đến Cloudflare Workers AI để chấm sơ bộ. Chỉ giáo viên em chọn được duyệt và trả điểm.'), form);
-  let loading = false;
-  box.ontoggle = async () => {
-    if (!box.open || teacher.options.length || loading) return;
-    loading = true;
-    try {
-      const teachers = await api('study/photos?teachers=1');
-      if (!teachers.length) return void (message.textContent = 'Chưa có giáo viên nhận bài.');
-      teacher.add(new Option('Chọn giáo viên', ''));
-      for (const row of teachers) teacher.add(new Option(row.name + ' · ' + row.id.slice(-6), row.id));
-      message.textContent = '';
-    } catch (error) { message.textContent = error.message; }
-    finally { loading = false; }
-  };
+  for (const row of unit.teachers) teacher.add(new Option(row.name + ' · ' + row.id.slice(-6), row.id));
   file.onchange = async () => {
     const selected = file.files[0];
     preview.hidden = true;
@@ -104,7 +89,7 @@ export function photoForm({ node, api }, i, onSent) {
   return box;
 }
 
-const label = row => units[row.unit - 1].title + ' · Bài ' + row.question;
+const label = row => row.title + ' · Bài ' + row.question;
 const time = row => new Date(row.created * 1000).toLocaleString('vi-VN');
 export function inbox(host, { node, api, button, queued, status }, teacher, teacherId) {
   const route = (teacher ? 'teacher/' : '') + 'study/photos';

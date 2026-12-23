@@ -49,23 +49,27 @@ if (grade === '9') {
     .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>');
   assert(html.includes('data-view="study"') && html.includes('id="study"'));
   writeFileSync(index, html);
-  cpSync('grade9/study', out + '/public/study', { recursive: true });
+  for (const name of ['photos.mjs', 'view.mjs', 'review.mjs']) {
+    cpSync('grade9/study/' + name, out + '/public/study/' + name);
+  }
   cpSync('grade9/study.css', out + '/public/study.css');
   const teacher = out + '/public/teacher/index.html';
   const review = read(teacher)
     .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>')
     .replace('<button type="button" class="quiet" data-panel="results-panel">',
+      '<button type="button" class="quiet" data-panel="review-panel">Duyệt đề tự học</button>\n' +
       '<button type="button" class="quiet" data-panel="photos-panel">Chấm bài ảnh</button>\n$&')
-    .replace('<section id="results-panel"', '<section id="photos-panel" class="panel workspace-panel" data-workspace-panel hidden></section>\n$&');
+    .replace('<section id="results-panel"', '<section id="review-panel" class="panel workspace-panel" data-workspace-panel hidden></section>\n' +
+      '<section id="photos-panel" class="panel workspace-panel" data-workspace-panel hidden></section>\n$&');
   assert(review.includes('data-panel="photos-panel"') && review.includes('id="photos-panel"'));
   writeFileSync(teacher, review);
   // Keep the grade 9 entry points and lazy imports on the same release across edge caches.
   for (const file of [index, teacher, out + '/public/app.mjs', out + '/public/study/view.mjs']) {
-    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs)(?=['"])/g, '$1?v=photos1'));
+    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs)(?=['"])/g, '$1?v=review1'));
   }
   const headers = out + '/public/_headers';
   writeFileSync(headers, read(headers).replace("default-src 'self';", "default-src 'self'; img-src 'self' data:;"));
-  for (const name of ['photos.mjs', 'study/plan.mjs', 'study/papers.mjs']) {
+  for (const name of ['photos.mjs', 'assignments.mjs', 'study/plan.mjs', 'study/papers.mjs']) {
     cpSync('grade9/' + name, out + '/grade9/' + name);
   }
 }
@@ -129,5 +133,8 @@ if (grade === '9') {
   const photos = read('grade9/photos.sql');
   db.exec(photos);
   writeFileSync(out + '/migrations/0006_photos.sql', photos);
+  const assignments = read('grade9/assignments.sql');
+  db.exec(assignments);
+  writeFileSync(out + '/migrations/0007_assignments.sql', assignments);
 }
 db.close();

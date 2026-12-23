@@ -21,9 +21,10 @@ test('22 weeks of independent study and self-marking', () => {
     }
   }
   assert.equal(matches('', 0), false);
-  assert.equal(nextUnit([{ unit: 2, completed: 1 }]), 0);
-  assert.equal(nextUnit([{ unit: 1, completed: 1 }]), 1);
-  assert.equal(nextUnit(units.map((_, i) => ({ unit: i + 1, completed: 1 }))), -1);
+  assert.equal(nextUnit([{ unit: 2, completed: 1 }], units), 0);
+  assert.equal(nextUnit([{ unit: 1, completed: 1 }], units), 1);
+  assert.equal(nextUnit([], [{ locked: true }, {}]), 1);
+  assert.equal(nextUnit(units.map((_, i) => ({ unit: i + 1, completed: 1 })), units), -1);
 });
 
 test('study records are validated, scoped to the signed-in student and grade gated', async t => {

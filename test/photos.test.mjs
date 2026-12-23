@@ -22,10 +22,10 @@ test('photo validation and untrusted AI scores', async () => {
 test('only the chosen teacher sees the draft and can release or revise a mark', async t => {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
-  for (const name of ['schema', 'photos']) sql.exec(readFileSync('grade9/' + name + '.sql', 'utf8'));
+  for (const name of ['schema', 'photos', 'assignments', 'study']) sql.exec(readFileSync('grade9/' + name + '.sql', 'utf8'));
   for (const id of ['a','b','c','d']) {
     const student = id < 'c';
-    if (student) sql.prepare("INSERT INTO students VALUES (?, ?, 'An', '9', '', '', 1)").run(id, id);
+    if (student) sql.prepare("INSERT INTO students VALUES (?, ?, 'An', '9', '', '', 1)").run(id, id.repeat(3));
     else sql.prepare("INSERT INTO teachers VALUES (?, ?, ?, '', '', 1)").run(id, id, id);
     sql.prepare('INSERT INTO sessions VALUES (?, ?, ?, 9999999999, ?)')
       .run(createHash('sha256').update(id.repeat(64)).digest('hex'), student ? 'student' : 'teacher',
@@ -42,14 +42,42 @@ test('only the chosen teacher sees the draft and can release or revise a mark', 
   const origin = 'https://example.test';
   const background = [];
   const AI = { run: async () => ({ choices: [{ message: { content: '{"score":1,"feedback":"draft"}' } }] }) };
-  const call = (user, data, query = '', teacher = user >= 'c') => worker.fetch(new Request(origin +
-    '/api/' + (teacher ? 'teacher/' : '') + 'study/photos' + query, {
+  const call = (user, data, query = '', teacher = user >= 'c', path = 'study/photos') => worker.fetch(new Request(origin +
+    '/api/' + (teacher ? 'teacher/' : '') + path + query, {
     method: data ? 'POST' : 'GET', body: data ? JSON.stringify(data) : undefined,
     headers: { origin, cookie: 'toan7_session=' + user.repeat(64), 'Content-Type': 'application/json' }
-  }), { DB: db, AI }, { waitUntil: p => background.push(p) });
+  }), { DB: db, AI, STUDY_2027: '1' }, { waitUntil: p => background.push(p) });
   const entry = { teacher: 'c', unit: 1, question: 1, image };
-  assert.equal((await (await call('a', null, '?teachers=1')).json()).length, 2);
-  for (const bad of [{ teacher: 'x' }, { image: '' }, { question: 6 }, { unit: 45 }]) {
+  const course = (user, data, teacher = user >= 'c') => call(user, data, '', teacher, 'study/assignments');
+  const first = async user => (await (await course(user)).json())[0];
+  const { version, tasks } = await first('c');
+  assert.equal(tasks.length, 5);
+  assert.equal((await course('a', null, true)).status, 403);
+  assert.equal((await course('a', { action: 'approve' })).status, 403);
+  const change = (action, extra = {}) => course('c', { version, action, unit: 1, username: 'aaa', student: 'a', ...extra });
+  const save = () => call('a', { unit: 1, score: 8, done: true, review: false, note: '' }, '', false, 'study');
+  assert.equal((await save()).status, 403);
+  assert.equal((await change('assign')).status, 409);
+  assert.equal((await change('approve', { version: 'outdated' })).status, 409);
+  assert.equal((await change('approve')).status, 200);
+  assert.equal((await first('a')).tasks, undefined);
+  assert.equal((await first('d')).approved, undefined);
+  assert.equal((await call('a', entry)).status, 403);
+  assert.equal((await (await change('lookup')).json()).id, 'a');
+  assert.equal((await change('assign')).status, 200);
+  assert.equal((await save()).status, 200);
+  assert.equal((await first('b')).tasks, undefined);
+  assert.deepEqual((await first('a')).tasks, tasks);
+  assert.equal((await call('a', { ...entry, teacher: 'd' })).status, 403);
+  assert.equal((await change('revoke')).status, 200);
+  assert.equal((await first('a')).locked, true);
+  assert.equal((await change('assign')).status, 200);
+  sql.exec("UPDATE study_approvals SET version = 'old'");
+  assert.equal((await first('a')).locked, true);
+  assert.equal((await change('approve')).status, 200);
+  assert.equal((await first('a')).locked, true);
+  assert.equal((await change('assign')).status, 200);
+  for (const bad of [{ image: '' }, { question: 6 }, { unit: 45 }]) {
     assert.equal((await call('a', { ...entry, ...bad })).status, 400);
   }
   const response = await call('a', entry);
@@ -89,4 +117,8 @@ test('only the chosen teacher sees the draft and can release or revise a mark', 
   assert.equal((await call('c', { id: fallback.id, retry: true })).status, 200);
   assert.equal((await (await call('c', null, '?id=' + fallback.id)).json()).ai_score, 0.75);
   assert.equal((await call('c', { ...release, id: fallback.id })).status, 200);
+  assert.equal((await change('withdraw')).status, 200);
+  assert.equal((await first('a')).locked, true);
+  assert.equal((await read('a')).score, 1.25);
+  assert.notEqual((await read('a')).prompt, tasks[0][1]);
 });

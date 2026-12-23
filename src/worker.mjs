@@ -394,7 +394,7 @@ async function askTutor(db, env, studentId, data) {
   if (!answer) fail(502, 'Giáo viên AI chưa trả lời được câu hỏi này.');
   return json({ answer });
 }
-async function api(request, env, path, ctx, photos) {
+async function api(request, env, path, ctx, study) {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') fail(405, 'Phương thức không được hỗ trợ.');
   if (path === '/api/exam-bank/sync' && method === 'POST') {
@@ -405,7 +405,8 @@ async function api(request, env, path, ctx, photos) {
   }
   const binaryUpload = path === '/api/teacher/documents/generate' || path === '/api/teacher/lessons/generate';
   const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|lessons\/[\w-]+\/pause|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
-  const photoRoute = photos && (path === '/api/study/photos' || path === '/api/teacher/study/photos');
+  const photoRoute = study && (path === '/api/study/photos' || path === '/api/teacher/study/photos');
+  const assignmentRoute = study && (path === '/api/study/assignments' || path === '/api/teacher/study/assignments');
   const data = method === 'POST' && !binaryUpload ? await body(request, false,
     photoRoute && path === '/api/study/photos' ? 900000 : expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
@@ -425,10 +426,11 @@ async function api(request, env, path, ctx, photos) {
   }
   const session = await currentSession(db, request);
   if (!session) fail(401, 'Vui lòng đăng nhập.');
-  if (photoRoute) {
+  if (photoRoute || assignmentRoute) {
     const teacher = path.startsWith('/api/teacher/');
     if (session.role !== (teacher ? 'teacher' : 'student')) fail(403, 'Không có quyền xem bài.');
-    return photos({ db, session, teacher, method, data, params: new URL(request.url).searchParams,
+    const route = photoRoute ? study.photos : study.assignments;
+    return route({ db, session, teacher, method, data, params: new URL(request.url).searchParams,
       ai: env.AI, ctx, fail, field, limit, json });
   }
   if (path === '/api/session' && method === 'GET') return json({
@@ -466,6 +468,7 @@ async function api(request, env, path, ctx, photos) {
           typeof note !== 'string' || note.length > 400 || typeof done !== 'boolean' || typeof review !== 'boolean') {
         fail(400, 'Kiểm tra lại số buổi, điểm và ghi chú.');
       }
+      if (study && !await study.allowed(db, session.student_id, unit)) fail(403, 'Buổi học chưa được giao.');
       await db.prepare(`INSERT INTO study_2027 (student_id, unit, score, note, completed, review)
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(student_id, unit) DO UPDATE SET
         score = excluded.score, note = excluded.note, completed = excluded.completed, review = excluded.review`)
@@ -565,12 +568,12 @@ async function api(request, env, path, ctx, photos) {
   if (response) return response;
   fail(404, 'Không tìm thấy chức năng.');
 }
-export const createWorker = photos => ({
+export const createWorker = study => ({
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return await api(request, env, path, ctx, photos);
+      return await api(request, env, path, ctx, study);
     } catch (error) {
       if (error instanceof ApiError) return json({ error: error.message }, error.status);
       console.error('API failure', error.name);

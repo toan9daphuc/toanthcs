@@ -1,24 +1,30 @@
-import { units } from './plan.mjs';
-import { papers } from './papers.mjs';
 import { photoForm, inbox } from './photos.mjs';
 
 const label = i => 'Tuần ' + (Math.floor(i / 2) + 1) + ' · Buổi ' + (i % 2 + 1);
-export const nextUnit = rows => units.findIndex((_, i) => !rows.some(row => row.unit === i + 1 && row.completed));
+export const nextUnit = (rows, units) => units.findIndex((u, i) => !u.locked && !rows.some(row => row.unit === i + 1 && row.completed));
 export const matches = (value, answer) => /^[-+]?\d+(?:[.,]\d+)?$/.test(value.trim()) &&
   Number(value.trim().replace(',', '.')) === answer;
 
-export function mount(host, { api, node, button, queued, status }, rows, lessons, open) {
+export function mount(host, { api, node, button, queued, status }, rows, lessons, open, units) {
   const header = node('div', '', 'study-header');
   const intro = node('div');
   intro.append(node('p', 'HÀ NỘI 2027', 'eyebrow'), node('h2', 'Tự học vào lớp 10'),
-    node('span', '22 tuần · 2 buổi mỗi tuần · Em có thể bắt đầu bất cứ lúc nào.'));
+    node('span', '22 tuần · 2 buổi mỗi tuần · Chọn buổi giáo viên đã giao để bắt đầu.'));
   const meter = node('progress');
   meter.max = units.length;
   meter.setAttribute('aria-label', 'Tiến độ tự học');
   const count = node('strong');
-  const resume = button('Học tiếp', () => render(nextUnit(rows)), 'primary');
+  const resume = button('Học tiếp', () => render(nextUnit(rows, units)), 'primary');
+  const refresh = button('Cập nhật bài được giao');
+  async function updateAssignments() {
+    const latest = await api('study/assignments');
+    if (!host.contains(refresh) || JSON.stringify(latest) === JSON.stringify(units)) return;
+    units = latest;
+    render(start());
+  }
+  refresh.onclick = queued(refresh, updateAssignments);
   const progress = node('div', '', 'study-progress');
-  progress.append(count, meter, resume);
+  progress.append(count, meter, resume, refresh);
   header.append(intro, progress);
   const grid = node('div', '', 'study-grid');
   const main = node('article', '', 'panel');
@@ -51,11 +57,11 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const completed = rows.filter(row => row.completed).length;
     count.textContent = completed + ' / 44 buổi đã hoàn thành';
     meter.value = completed;
-    resume.hidden = completed === units.length;
-    resume.textContent = completed ? 'Học tiếp' : 'Bắt đầu khảo sát';
+    resume.hidden = nextUnit(rows, units) < 0;
+    resume.textContent = completed ? 'Học tiếp' : 'Bắt đầu học';
     picker.replaceChildren(...units.map((u, j) => {
       const row = rows.find(item => item.unit === j + 1);
-      return new Option(label(j) + ' — ' + u.title + (row?.completed ? ' ✓' : '') + (row?.review ? ' · Cần ôn' : ''), j);
+      return new Option(label(j) + ' — ' + u.title + (u.locked ? ' · Chưa giao' : ' · Đã giao') + (row?.completed ? ' ✓' : '') + (row?.review ? ' · Cần ôn' : ''), j);
     }));
     picker.value = i;
     reviewList.replaceChildren();
@@ -71,7 +77,12 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const minutes = isPaper ? (unit.paper ? 120 : 60) : i === 10 || i === 11 ? 15 : i === 42 ? 60 : i === 43 ? 45 : 90;
     const title = node('h2', unit.title);
     title.tabIndex = -1;
-    main.replaceChildren(node('p', label(i) + ' · ' + minutes + ' phút', 'eyebrow'), title);
+    main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút'), 'eyebrow'), title);
+    if (unit.locked) {
+      main.append(node('p', 'Giáo viên chưa giao buổi này. Khi được giao bài, em chọn “Cập nhật bài được giao”.'));
+      return;
+    }
+    main.append(node('p', 'Giáo viên giao bài: ' + unit.teachers.map(t => t.name).join(', '), 'muted'));
     const review = node('input');
     review.type = 'checkbox';
     review.checked = Boolean(saved?.review);
@@ -80,7 +91,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         'Đặt đồng hồ, làm trên giấy và ghi rõ từng bước. Chỉ mở hướng dẫn sau khi hết giờ. Đánh dấu câu chưa học để ôn sau.'));
       const guide = node('details');
       guide.append(node('summary', 'Đã làm xong · Mở hướng dẫn tự chấm'));
-      papers[unit.paper].forEach(([points, question, solution], k) => {
+      unit.tasks.forEach(([points, question, solution], k) => {
         main.append(node('h3', 'Bài ' + (k + 1) + ' (' + points.toLocaleString('vi-VN') + ' điểm)'), node('p', question));
         guide.append(node('p', 'Bài ' + (k + 1) + '. ' + solution));
       });
@@ -156,11 +167,11 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       try {
         rows = await api('study', data);
         if (!host.contains(form)) return;
-        const next = nextUnit(rows);
+        const next = nextUnit(rows, units);
         if (advance) {
           render(next < 0 ? i : next);
           titleFocus();
-          status(next < 0 ? 'Em đã hoàn thành 44 buổi. Hãy xem lại các buổi cần ôn.' : 'Đã lưu buổi học. Em có thể tiếp tục hoặc quay lại sau.');
+          status(next < 0 ? 'Em đã hoàn thành các buổi được giao. Hãy xem lại các buổi cần ôn.' : 'Đã lưu buổi học. Em có thể tiếp tục hoặc quay lại sau.');
         } else {
           render(i);
           status('Đã lưu vào sổ lỗi.');
@@ -171,10 +182,15 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
         save.disabled = finish.disabled = false;
       }
     };
-    main.append(photoForm(tools, i, () => {
+    main.append(photoForm(tools, i, unit, () => {
       if (history.open) inbox(list, tools, false);
     }), form);
   }
   function titleFocus() { main.querySelector('h2').focus(); }
-  render(Math.max(0, nextUnit(rows)));
+  function start() {
+    const next = nextUnit(rows, units);
+    return next >= 0 ? next : Math.max(0, units.findIndex(u => !u.locked));
+  }
+  render(start());
+  return updateAssignments;
 }

@@ -35,3 +35,17 @@
 @media (max-width: 760px) {
   .photo-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.assignment-review > .actions { justify-content: space-between; margin-block: 18px; }
+.assignment-review .eyebrow { color: #185e56; margin-top: 24px; }
+.assignment-review article { border-left: 4px solid #96b6ed; padding: 16px; background: #f4f7fc; margin: 16px 0; }
+.assignment-review article p:last-child { margin-bottom: 0; }
+.assignment-review h3 { margin-top: 20px; }
+.assignment-review article h3 { margin-top: 0; }
+.assignment-review form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: 16px; }
+.assignment-review .photo-row { margin-bottom: 12px; }
+.assignment-review { overflow-wrap: anywhere; }
+.assignment-review select { min-width: 0; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+  .assignment-review form { grid-template-columns: minmax(0, 1fr); }
+}

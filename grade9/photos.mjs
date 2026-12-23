@@ -1,4 +1,5 @@
 import { createWorker } from '../src/worker.mjs';
+import { assignments, allowed } from './assignments.mjs';
 import { units } from './study/plan.mjs';
 import { papers } from './study/papers.mjs';
 
@@ -63,14 +64,11 @@ async function grade(db, ai, submission, timeout = 24000) {
     suggestion?.feedback ?? null, submission.id).run();
 }
 
-export default createWorker(async ({ db, session, teacher, method, data, params, ai, ctx, fail, field, limit, json }) => {
+async function photos({ db, session, teacher, method, data, params, ai, ctx, fail, field, limit, json }) {
   const owner = teacher ? session.teacher_id : session.student_id;
   const filter = teacher ? 'p.teacher_id = ?' : 'p.student_id = ?';
   const id = method === 'GET' ? params.get('id') : data.id;
   if (method === 'GET') {
-    if (!teacher && params.has('teachers')) {
-      return json((await db.prepare('SELECT id, name FROM teachers WHERE active = 1 ORDER BY name').all()).results);
-    }
     const columns = `p.id, p.unit, p.question, p.maximum, p.created, p.reviewed, p.score, p.feedback,
       t.name AS teacher_name` + (teacher ? ', s.name, s.class_name, p.ai_state, p.revision' : '');
     const from = ' FROM study_photos p JOIN teachers t ON t.id = p.teacher_id JOIN students s ON s.id = p.student_id ';
@@ -79,14 +77,15 @@ export default createWorker(async ({ db, session, teacher, method, data, params,
       const item = await db.prepare('SELECT ' + columns + ', p.image, p.prompt' + privateFields + from +
         'WHERE ' + filter + ' AND p.id = ?').bind(owner, id).first();
       if (!item) fail(404, 'Không tìm thấy bài nộp.');
-      return json(item);
+      if (!teacher && !await allowed(db, owner, item.unit)) item.prompt = 'Đề hiện không được giao.';
+      return json({ ...item, title: units[item.unit - 1].title });
     }
     const page = Number(params.get('page') || 0);
     if (!Number.isSafeInteger(page) || page < 0 || page > 100000) fail(400, 'Trang không hợp lệ.');
     const pending = teacher && params.has('pending') ? ' AND p.reviewed IS NULL' : '';
     const rows = await db.prepare('SELECT ' + columns + from + 'WHERE ' + filter + pending +
       ' ORDER BY p.created DESC, p.id DESC LIMIT 21 OFFSET ?').bind(owner, page * 20).all();
-    return json(rows.results);
+    return json(rows.results.map(row => ({ ...row, title: units[row.unit - 1].title })));
   }
 
   if (teacher) {
@@ -120,9 +119,7 @@ export default createWorker(async ({ db, session, teacher, method, data, params,
   if (!task || !validImage(image)) fail(400, 'Kiểm tra lại bài và ảnh chụp.');
   const [maximum, prompt, rubric] = task;
   const target = field(data, 'teacher', 1, 64);
-  if (!await db.prepare('SELECT id FROM teachers WHERE active = 1 AND id = ?').bind(target).first()) {
-    fail(400, 'Giáo viên không còn khả dụng.');
-  }
+  if (!await allowed(db, owner, unit, target)) fail(403, 'Giáo viên chưa giao bài này cho em.');
   await limit(db, 'photo:' + owner, 15, 3600);
   const key = crypto.randomUUID();
   await db.prepare(`INSERT INTO study_photos (id, student_id, teacher_id, unit, question, image, maximum, prompt, rubric)
@@ -130,4 +127,6 @@ export default createWorker(async ({ db, session, teacher, method, data, params,
   ctx.waitUntil(grade(db, ai, { id: key, image, maximum, prompt, rubric })
     .catch(() => console.error('Photo review unavailable')));
   return json({ id: key }, 201);
-});
+}
+
+export default createWorker({ photos, assignments, allowed });

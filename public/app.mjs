@@ -12,6 +12,7 @@ const role = document.body.dataset.role;
 let lessons = [];
 let selected = null;
 let session = null;
+let refreshStudy = null;
 async function api(path, data, timeout) {
   const options = data === undefined ? {} : data instanceof FormData ? { method: 'POST', body: data } : {
     method: 'POST', headers: { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
@@ -112,6 +113,7 @@ function show(value) {
   el('workspace').hidden = !session;
   el('logout').hidden = !session;
   if (!session) {
+    refreshStudy = null;
     classroom?.reset();
     admin?.reset();
       if (role === 'admin') el('admin-password').reset();
@@ -128,6 +130,7 @@ function show(value) {
       el('answer').textContent = '';
     } else if (role === 'teacher') {
       el('photos-panel')?.replaceChildren();
+      el('review-panel')?.replaceChildren();
       if (el('photos-panel')) showPanel('lessons-panel');
       el('manage-lessons').replaceChildren();
       el('manage-lesson-search').value = '';
@@ -518,11 +521,11 @@ const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, r
   async openStudy() {
     const current = session;
     const host = el('study');
-    if (host.firstElementChild) return;
+    if (refreshStudy) return refreshStudy();
     host.textContent = 'Đang tải lộ trình…';
     try {
-      const [{ mount }, progress] = await Promise.all([import('./study/view.mjs'), api('study')]);
-      if (session === current) mount(host, tools, progress, lessons, lesson => selectLesson(lesson, 'study'));
+      const [{ mount }, progress, units] = await Promise.all([import('./study/view.mjs'), api('study'), api('study/assignments')]);
+      if (session === current) refreshStudy = mount(host, tools, progress, lessons, lesson => selectLesson(lesson, 'study'), units);
     } catch (error) {
       if (session === current) host.textContent = 'Chưa tải được lộ trình. Chọn lại Tự học vào 10 để thử lại.';
       throw error;
@@ -546,6 +549,16 @@ function showPanel(id) {
   for (const panel of document.querySelectorAll('[data-workspace-panel]')) panel.hidden = panel.id !== id;
 }
 for (const item of panelButtons) {
+  if (item.dataset.panel === 'review-panel') {
+    item.onclick = queued(item, async () => {
+      const current = session;
+      const { review } = await import('./study/review.mjs');
+      if (current !== session) return;
+      showPanel('review-panel');
+      await review(el('review-panel'), tools);
+    });
+    continue;
+  }
   if (item.dataset.panel === 'photos-panel') {
     item.onclick = queued(item, async () => {
       const current = session;
