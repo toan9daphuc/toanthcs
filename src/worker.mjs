@@ -450,6 +450,23 @@ async function api(request, env, path, ctx) {
       content(db, route, method, data, session.teacher_id, await sessionHash(request));
   }
   if (session.role !== 'student') fail(403, 'Chức năng dành cho học sinh.');
+  if (env.STUDY_2027 === '1' && path === '/api/study') {
+    if (method === 'POST') {
+      const { unit, score, note, done, review } = data;
+      if (!Number.isInteger(unit) || unit < 1 || unit > 44 ||
+          (score !== null && (!Number.isFinite(score) || score < 0 || score > 10)) ||
+          typeof note !== 'string' || note.length > 400 || typeof done !== 'boolean' || typeof review !== 'boolean') {
+        fail(400, 'Kiểm tra lại số buổi, điểm và ghi chú.');
+      }
+      await db.prepare(`INSERT INTO study_2027 (student_id, unit, score, note, completed, review)
+        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(student_id, unit) DO UPDATE SET
+        score = excluded.score, note = excluded.note, completed = excluded.completed, review = excluded.review`)
+        .bind(session.student_id, unit, score, note.trim(), Number(done), Number(review)).run();
+    }
+    const { results } = await db.prepare('SELECT unit, score, note, completed, review FROM study_2027 WHERE student_id = ? ORDER BY unit')
+      .bind(session.student_id).all();
+    return json(results);
+  }
   if (path === '/api/lessons' && method === 'GET') {
     const catalog = new URL(request.url).searchParams.get('catalog') === '1';
     const {results} = await db.prepare(`SELECT l.id, l.title, l.topic, ${catalog ? '' : 'l.content,'}

@@ -199,10 +199,10 @@ function renderCatalog() {
   }));
   if (!filtered.length) el('lessons').append(node('p', 'Không tìm thấy bài học phù hợp.', 'muted'));
 }
-async function selectLesson(lesson) {
+async function selectLesson(lesson, from = 'catalog') {
   const current = session;
   const detail = await api('lessons/' + encodeURIComponent(lesson.id));
-  if (session !== current || el('catalog').hidden) return;
+  if (session !== current || el(from).hidden) return;
   selected = { ...lesson, ...detail, pending: new Set() };
   el('tutor').reset();
   el('answer').textContent = '';
@@ -513,6 +513,19 @@ function restoreLessonDraft() {
 }
 const board = role === 'admin' ? null : setupBoard(el);
 const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, record, board, loadLessons, pauseLesson,
+  async openStudy() {
+    const current = session;
+    const host = el('study');
+    if (host.firstElementChild) return;
+    host.textContent = 'Đang tải lộ trình…';
+    try {
+      const [{ mount }, progress] = await Promise.all([import('./study/view.mjs'), api('study')]);
+      if (session === current) mount(host, tools, progress, lessons, lesson => selectLesson(lesson, 'study'));
+    } catch (error) {
+      if (session === current) host.textContent = 'Chưa tải được lộ trình. Chọn lại Tự học vào 10 để thử lại.';
+      throw error;
+    }
+  },
   refreshDocuments: () => documents.load() };
 const lessonEditor = role === 'teacher' ? setupLessonEditor(tools) : null;
 const classroom = role === 'admin' ? null : setupClassroom(tools);

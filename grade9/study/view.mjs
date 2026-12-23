@@ -1,0 +1,172 @@
+import { units } from './plan.mjs';
+import { papers } from './papers.mjs';
+
+const label = i => 'Tuần ' + (Math.floor(i / 2) + 1) + ' · Buổi ' + (i % 2 + 1);
+export const nextUnit = rows => units.findIndex((_, i) => !rows.some(row => row.unit === i + 1 && row.completed));
+export const matches = (value, answer) => /^[-+]?\d+(?:[.,]\d+)?$/.test(value.trim()) &&
+  Number(value.trim().replace(',', '.')) === answer;
+
+export function mount(host, { api, node, button, queued, status }, rows, lessons, open) {
+  const header = node('div', '', 'study-header');
+  const intro = node('div');
+  intro.append(node('p', 'HÀ NỘI 2027', 'eyebrow'), node('h2', 'Tự học vào lớp 10'),
+    node('span', '22 tuần · 2 buổi mỗi tuần · Em có thể bắt đầu bất cứ lúc nào.'));
+  const meter = node('progress');
+  meter.max = units.length;
+  meter.setAttribute('aria-label', 'Tiến độ tự học');
+  const count = node('strong');
+  const resume = button('Học tiếp', () => render(nextUnit(rows)), 'primary');
+  const progress = node('div', '', 'study-progress');
+  progress.append(count, meter, resume);
+  header.append(intro, progress);
+  const grid = node('div', '', 'study-grid');
+  const main = node('article', '', 'panel');
+  const sidebar = node('aside', '', 'panel');
+  const picker = node('select');
+  const choose = node('label', 'Chọn tuần và buổi');
+  choose.append(picker);
+  picker.onchange = () => render(Number(picker.value));
+  const reviewList = node('div', '', 'study-list');
+  const results = node('div', '', 'study-list');
+  sidebar.append(node('h3', 'Cần ôn lại'), reviewList, node('h3', 'Điểm tự chấm'), results,
+    node('p', 'Sau 48 giờ, làm lại câu sai trên giấy trắng. Sau 7 ngày, đổi số và thử lại. Khi làm đúng cả hai lần, bỏ dấu cần ôn và lưu.', 'muted'));
+  grid.append(main, sidebar);
+  host.replaceChildren(header, choose, grid);
+
+  function details(title, text) {
+    const block = node('details');
+    block.append(node('summary', title), node('p', text));
+    return block;
+  }
+
+  function render(i) {
+    const unit = units[i];
+    const saved = rows.find(row => row.unit === i + 1);
+    const completed = rows.filter(row => row.completed).length;
+    count.textContent = completed + ' / 44 buổi đã hoàn thành';
+    meter.value = completed;
+    resume.hidden = completed === units.length;
+    resume.textContent = completed ? 'Học tiếp' : 'Bắt đầu khảo sát';
+    picker.replaceChildren(...units.map((u, j) => {
+      const row = rows.find(item => item.unit === j + 1);
+      return new Option(label(j) + ' — ' + u.title + (row?.completed ? ' ✓' : '') + (row?.review ? ' · Cần ôn' : ''), j);
+    }));
+    picker.value = i;
+    reviewList.replaceChildren();
+    results.replaceChildren();
+    for (const row of rows) {
+      const j = row.unit - 1;
+      if (row.review) reviewList.append(button(label(j) + ' — ' + units[j].title, () => render(j)));
+      if (row.score !== null) results.append(button(units[j].title + ' · ' + row.score + '/10', () => render(j)));
+    }
+    if (!reviewList.childElementCount) reviewList.append('Đánh dấu những buổi em chưa tự làm được.');
+    if (!results.childElementCount) results.append('Chưa có điểm.');
+    const isPaper = unit.paper !== undefined;
+    const minutes = isPaper ? (unit.paper ? 120 : 60) : i === 10 || i === 11 ? 15 : i === 42 ? 60 : i === 43 ? 45 : 90;
+    const title = node('h2', unit.title);
+    title.tabIndex = -1;
+    main.replaceChildren(node('p', label(i) + ' · ' + minutes + ' phút', 'eyebrow'), title);
+    const review = node('input');
+    review.type = 'checkbox';
+    review.checked = Boolean(saved?.review);
+    if (isPaper) {
+      main.append(node('p', (unit.paper ? 'Đề tự luyện theo dạng tham khảo, không phải đề chính thức. ' : '') +
+        'Đặt đồng hồ, làm trên giấy và ghi rõ từng bước. Chỉ mở hướng dẫn sau khi hết giờ. Đánh dấu câu chưa học để ôn sau.'));
+      const guide = node('details');
+      guide.append(node('summary', 'Đã làm xong · Mở hướng dẫn tự chấm'));
+      papers[unit.paper].forEach(([points, question, solution], k) => {
+        main.append(node('h3', 'Bài ' + (k + 1) + ' (' + points.toLocaleString('vi-VN') + ' điểm)'), node('p', question));
+        guide.append(node('p', 'Bài ' + (k + 1) + '. ' + solution));
+      });
+      main.append(guide);
+    } else {
+      main.append(node('p', unit.instruction));
+      if (minutes === 90 && unit.lesson) main.append(node('p',
+        'Dành 10 phút nhớ lại bài cũ, 20 phút học ví dụ, 45 phút tự giải và 15 phút kiểm tra, ghi lỗi.', 'muted'));
+      const lesson = lessons.find(item => item.id === 'toan9-bai-' + unit.lesson);
+      if (lesson) {
+        const link = button('Mở bài ' + unit.lesson + ' · ' + lesson.title);
+        link.onclick = queued(link, () => open(lesson));
+        main.append(link, node('p', 'Nếu bí, hãy hỏi giáo viên AI trong bài. Sau đó chọn lại “Tự học vào 10” để tiếp tục.', 'muted'));
+      } else if (!unit.lesson) {
+        main.append(button('Xem lại đề và hướng dẫn chấm', () => render(i - 1)));
+      }
+      const check = node('form');
+      const field = node('label', unit.question);
+      const answer = node('input');
+      answer.required = true;
+      answer.placeholder = 'Nhập số, không ghi đơn vị';
+      field.append(answer);
+      const submit = node('button', 'Kiểm tra đáp án', 'primary');
+      const feedback = node('div');
+      feedback.setAttribute('role', 'status');
+      const solution = details('Xem cách giải', unit.solution);
+      solution.hidden = true;
+      check.append(field, submit, feedback);
+      check.onsubmit = event => {
+        event.preventDefault();
+        const ok = matches(answer.value, unit.answer);
+        feedback.textContent = ok ? 'Đúng rồi! Em hãy đối chiếu cả cách trình bày.' : 'Chưa đúng. Đọc gợi ý rồi thử lại nhé.';
+        if (!ok) review.checked = true;
+        solution.hidden = false;
+      };
+      main.append(node('h3', 'Tự kiểm tra'), check, details('Gợi ý', unit.hint), solution);
+    }
+
+    const form = node('form', '', 'study-save');
+    const score = node('input');
+    if (isPaper || i === 9 || i === 21) {
+      const field = node('label', 'Điểm tự chấm trên 10');
+      score.type = 'number';
+      score.min = 0;
+      score.max = 10;
+      score.step = 'any';
+      score.value = saved?.score ?? '';
+      field.append(score);
+      form.append(field);
+    }
+    const note = node('textarea');
+    note.maxLength = 400;
+    note.rows = 2;
+    note.value = saved?.note || '';
+    note.placeholder = 'Ví dụ: Em quên đổi chiều khi chia cho số âm.';
+    const noteLabel = node('label', 'Sổ lỗi của em');
+    noteLabel.append(note);
+    const flag = node('label', '', 'study-flag');
+    flag.append(review, 'Cần ôn lại');
+    const controls = node('div', '', 'actions');
+    const save = node('button', 'Lưu ghi chú', 'quiet');
+    const finish = node('button', saved?.completed ? 'Đã xong · Lưu và tiếp tục' : 'Hoàn thành buổi học', 'primary');
+    controls.append(save, finish);
+    const message = node('p', '', 'muted');
+    message.setAttribute('role', 'status');
+    form.append(noteLabel, flag, controls, message);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const advance = event.submitter === finish;
+      const data = { unit: i + 1, review: review.checked, note: note.value,
+        score: score.value === '' ? null : Number(score.value), done: advance || Boolean(saved?.completed) };
+      save.disabled = finish.disabled = true;
+      try {
+        rows = await api('study', data);
+        if (!host.contains(form)) return;
+        const next = nextUnit(rows);
+        if (advance) {
+          render(next < 0 ? i : next);
+          titleFocus();
+          status(next < 0 ? 'Em đã hoàn thành 44 buổi. Hãy xem lại các buổi cần ôn.' : 'Đã lưu buổi học. Em có thể tiếp tục hoặc quay lại sau.');
+        } else {
+          render(i);
+          status('Đã lưu vào sổ lỗi.');
+        }
+      } catch (error) {
+        message.textContent = error.message + ' Chưa lưu được buổi học.';
+      } finally {
+        save.disabled = finish.disabled = false;
+      }
+    };
+    main.append(form);
+  }
+  function titleFocus() { main.querySelector('h2').focus(); }
+  render(Math.max(0, nextUnit(rows)));
+}

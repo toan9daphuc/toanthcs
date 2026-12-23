@@ -44,7 +44,7 @@ function examResult(result, teacher = false) {
     (result.ai_pending ? 'AI đang chấm tự luận' : 'Chờ chấm tự luận');
 }
 
-export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board, loadLessons, pauseLesson }) {
+export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, queued, status, refreshDocuments, board, loadLessons, pauseLesson, openStudy }) {
   let generation = 0;
 
   if (document.body.dataset.role === 'teacher') {
@@ -799,7 +799,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
 
   function switchView(target) {
     view = target;
-    for (const panel of ['catalog', 'lesson-detail', 'practice', 'exams']) el(panel).hidden = panel !== target;
+    for (const panel of document.querySelectorAll('#workspace > .course-view, #lesson-detail')) panel.hidden = panel.id !== target;
     for (const tab of document.querySelectorAll('[data-view]')) {
       tab.setAttribute('aria-pressed', String(tab.dataset.view === target || (target === 'lesson-detail' && tab.dataset.view === 'catalog')));
     }
@@ -809,6 +809,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
   for (const tab of document.querySelectorAll('[data-view]')) tab.onclick = queued(tab, async () => {
     if (view === 'lesson-detail') await pauseLesson();
     switchView(tab.dataset.view);
+    if (view === 'study') await openStudy();
     if (view === 'catalog') await loadLessons(true);
     if (view === 'practice') await loadPractice();
     if (view === 'exams') await loadExams();
@@ -835,6 +836,7 @@ export function setupClassroom({ el, api, node, button, deleteButton, onSubmit, 
     reset() {
       generation++;
       lessonRequest++;
+      el('study')?.replaceChildren();
       clearTimeout(draftTimer);
       clearInterval(timer);
       attempt = null;

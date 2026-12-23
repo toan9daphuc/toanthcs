@@ -38,6 +38,20 @@ for (const dir of ['public', 'src']) {
 const db = new DatabaseSync(':memory:');
 const schema = read('grade9/schema.sql');
 db.exec(schema);
+if (grade === '9') {
+  const index = out + '/public/index.html';
+  const html = read(index)
+    .replace('Ôn kiến thức, luyện tập và theo dõi các bài em đã hoàn thành.',
+      'Đăng nhập và chọn “Tự học vào 10” để ôn thi Hà Nội 2027 theo lộ trình 22 tuần.')
+    .replace('<button type="button" class="quiet" data-view="catalog">',
+      '<button type="button" class="quiet" data-view="study">Tự học vào 10</button>\n$&')
+    .replace('<section id="catalog"', '<section id="study" class="course-view" hidden></section>\n$&')
+    .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>');
+  assert(html.includes('data-view="study"') && html.includes('id="study"'));
+  writeFileSync(index, html);
+  cpSync('grade9/study', out + '/public/study', { recursive: true });
+  cpSync('grade9/study.css', out + '/public/study.css');
+}
 const statements = [];
 function insert(table, fields) {
   const values = Object.values(fields).map(v => typeof v === 'number' ? v : "'" + v.replaceAll("'", "''") + "'");
@@ -91,4 +105,9 @@ writeFileSync(out + '/migrations/0003_narration.sql', narration);
 const adminPassword = read('migrations/0017_admin_password.sql');
 db.exec(adminPassword);
 writeFileSync(out + '/migrations/0004_admin_password.sql', adminPassword);
+if (grade === '9') {
+  const study = read('grade9/study.sql');
+  db.exec(study);
+  writeFileSync(out + '/migrations/0005_study.sql', study);
+}
 db.close();
