@@ -1,4 +1,5 @@
 import { paragraph } from './math.mjs';
+import { content, questionName, printPaper } from './exam.mjs';
 import { topicPicker } from './topics.mjs';
 
 const route = 'teacher/study/assignments';
@@ -46,12 +47,13 @@ export async function review(host, { node, api, button, queued, status }) {
       'Chưa duyệt · Học sinh chưa nhận được đề từ thầy cô.', 'eyebrow');
     detail.replaceChildren(state, node('p', unit.topicName, 'muted'), node('h2', unit.title), paragraph(unit.focus));
     if (unit.instruction) detail.append(paragraph(unit.instruction));
-    detail.append(node('p', unit.tasks.length + ' bài · Thang điểm 10' +
-      (unit.paper !== undefined ? (unit.paper === 0 ? ' · 60 phút' : ' · 120 phút') : ''), 'muted'));
+    detail.append(node('p', unit.paper !== undefined ? '5 câu · Thang điểm 10 · 120 phút' :
+      unit.tasks.length + ' bài · Thang điểm 10', 'muted'));
+    if (unit.paper !== undefined) detail.append(button('In đề 2 trang', () => printPaper(unit, node)));
     for (const [i, [points, question, solution, hint, stage]] of unit.tasks.entries()) {
       const article = node('article');
-      article.append(node('h3', 'Bài ' + (i + 1) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm'),
-        paragraph(question), node('strong', 'Đáp án và hướng dẫn chấm'), paragraph(solution));
+      article.append(node('h3', questionName(unit, i) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm'),
+        content(question), node('strong', 'Đáp án và hướng dẫn chấm'), content(solution));
       if (i === 0 && unit.answer !== undefined) article.append(paragraph('Đáp số tự kiểm tra: ' + unit.answer));
       if (hint) article.append(paragraph('Gợi ý cho học sinh: ' + hint));
       detail.append(article);

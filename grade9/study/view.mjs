@@ -1,4 +1,5 @@
 import { paragraph, typeset } from './math.mjs';
+import { content, questionName } from './exam.mjs';
 import { photoForm, inbox } from './photos.mjs';
 import { topicPicker } from './topics.mjs';
 
@@ -78,10 +79,10 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     if (!reviewList.childElementCount) reviewList.append('Đánh dấu những buổi em chưa tự làm được.');
     if (!results.childElementCount) results.append('Chưa có điểm.');
     const isPaper = unit.paper !== undefined;
-    const minutes = isPaper ? (unit.paper ? 120 : 60) : i === 10 || i === 11 ? 15 : i === 42 ? 60 : i === 43 ? 45 : 90;
+    const minutes = isPaper ? 120 : i === 10 || i === 11 ? 15 : i === 42 ? 60 : i === 43 ? 45 : 90;
     const title = node('h2', unit.title);
     title.tabIndex = -1;
-    main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút · ' + unit.tasks.length + ' bài'), 'eyebrow'), title);
+    main.replaceChildren(node('p', label(i) + (unit.locked ? '' : ' · ' + minutes + ' phút · ' + unit.tasks.length + (isPaper ? ' câu' : ' bài')), 'eyebrow'), title);
     title.before(node('p', unit.topicName, 'muted'));
     if (unit.locked) {
       main.append(node('p', 'Giáo viên chưa giao buổi này. Khi được giao bài, em chọn “Cập nhật bài được giao”.'));
@@ -94,7 +95,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
     const upload = photoForm(tools, i, unit, () => {
       if (history.open) inbox(list, tools, false);
     });
-    const submitTask = index => button('Nộp ảnh bài ' + (index + 1), () => {
+    const submitTask = index => button('Nộp ảnh ' + questionName(unit, index).replace(/^Bài/, 'bài'), () => {
       const choice = upload.querySelector('select');
       choice.selectedIndex = index;
       choice.onchange();
@@ -106,8 +107,9 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
       const guide = node('details');
       guide.append(node('summary', 'Đã làm xong · Mở hướng dẫn tự chấm'));
       unit.tasks.forEach(([points, question, solution], k) => {
-        main.append(node('h3', 'Bài ' + (k + 1) + ' (' + points.toLocaleString('vi-VN') + ' điểm)'), paragraph(question));
-        guide.append(paragraph('Bài ' + (k + 1) + '. ' + solution));
+        const name = questionName(unit, k);
+        main.append(node('h3', name + ' (' + points.toFixed(1).replace('.', ',') + ' điểm)'), content(question), submitTask(k));
+        guide.append(node('strong', name), content(solution));
       });
       main.append(guide);
     } else {

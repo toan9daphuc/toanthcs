@@ -19,6 +19,29 @@
 .study-question h3 { color: #164c76; }
 .study-question > button { margin-top: 14px; }
 .study-question p, .assignment-review article p { line-height: 1.7; }
+.exam-content { display: flow-root; line-height: 1.7; overflow-wrap: anywhere; }
+.exam-print { display: none; }
+@media print {
+  @page exam { size: A4 portrait; margin: 16mm 18mm; }
+  body:has(> .exam-print) > :not(.exam-print) { display: none !important; }
+  body:has(> .exam-print) { display: block; margin: 0; padding: 0; background: white; }
+  body > .exam-print { display: block; page: exam; color: black; font: 13pt/1.4 "Times New Roman", serif; }
+  .exam-print h2, .exam-print .exam-center { text-align: center; }
+  .exam-print h2, .exam-print h3 { font: bold 14pt "Times New Roman", serif; color: black; margin: 10pt 0 4pt; }
+  .exam-print h3:nth-of-type(4) { break-before: page; }
+  .exam-print .exam-content, .exam-print p { line-height: 1.4; }
+  .exam-print p, .exam-print .exam-content p { color: black; margin: 6pt 0; }
+  .exam-print .exam-content svg { float: right; margin-left: 10pt; }
+  .exam-print .study-math { font-size: 1.08em; }
+}
+.exam-content p { margin: .7em 0; }
+.exam-content table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.exam-content th, .exam-content td { text-align: center; border: 1px solid #9aadc1; padding: .35em; }
+.exam-content th { background: #edf5fc; color: #164c76; }
+.exam-content svg { width: 180px; float: right; margin: 0 0 8px 12px; font: 14px Georgia, serif; fill: currentColor; }
+@media (max-width: 640px) {
+  .exam-content svg { display: block; float: none; margin: auto; }
+}
 .study-math {
   font-family: "Cambria Math", math;
   font-size: 1.18em;

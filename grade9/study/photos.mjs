@@ -1,4 +1,5 @@
 import { paragraph, typeset } from './math.mjs';
+import { content as examContent, questionName } from './exam.mjs';
 async function compress(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) {
     throw Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 15 MB.');
@@ -29,7 +30,7 @@ export function photoForm({ node, api }, i, unit, onSent) {
   const form = node('form');
   const teacher = node('select');
   const question = node('select');
-  const prompt = node('p');
+  const prompt = node('div');
   const file = node('input');
   const preview = node('img');
   const message = node('p');
@@ -43,8 +44,8 @@ export function photoForm({ node, api }, i, unit, onSent) {
   message.setAttribute('role', 'status');
   const tasks = unit.tasks;
   tasks.forEach(([points, , , , stage], index) => question.add(new Option(
-    'Bài ' + (index + 1) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm', index + 1)));
-  question.onchange = () => { typeset(prompt, tasks[question.selectedIndex][1]); };
+    questionName(unit, index) + (stage ? ' · ' + stage : '') + ' · ' + points.toLocaleString('vi-VN') + ' điểm', index + 1)));
+  question.onchange = () => { prompt.replaceChildren(examContent(tasks[question.selectedIndex][1])); };
   question.onchange();
   for (const [title, input] of [['Bài cần chấm', question], ['Giáo viên phụ trách', teacher], ['Ảnh bài giải (JPG, PNG, WebP · tối đa 15 MB)', file]]) {
     const label = node('label', title);
@@ -149,7 +150,7 @@ export function inbox(host, { node, api, button, queued, status }, teacher, teac
     const controls = node('div', '', 'actions');
     controls.append(back, zoom);
     content.replaceChildren(controls, node('h3', label(item)), node('p',
-      (teacher ? item.name + ' · ' + item.class_name : item.teacher_name) + ' · ' + time(item)), paragraph(item.prompt), grid);
+      (teacher ? item.name + ' · ' + item.class_name : item.teacher_name) + ' · ' + time(item)), examContent(item.prompt), grid);
     grid.append(viewer, body);
     back.focus();
     if (!teacher) {
@@ -157,7 +158,7 @@ export function inbox(host, { node, api, button, queued, status }, teacher, teac
         paragraph(item.feedback || 'Em hãy quay lại sau để xem nhận xét.'));
       return;
     }
-    body.append(node('h3', 'Hướng dẫn chấm'), paragraph(item.rubric), node('h3', 'Đề xuất của AI'),
+    body.append(node('h3', 'Hướng dẫn chấm'), examContent(item.rubric), node('h3', 'Đề xuất của AI'),
       node('p', item.ai_score === null ? 'Chưa có điểm đề xuất.' : item.ai_score + '/' + item.maximum),
       paragraph(item.ai_feedback || (item.ai_state === 'pending' ?
         'Đang chờ AI. Mở lại bài sau hoặc chấm trực tiếp.' : 'AI chưa đọc được bài. Hãy chấm trực tiếp từ ảnh.')));

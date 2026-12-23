@@ -27,6 +27,10 @@ test('every standalone study task has its own prompt, hint, solution and share o
   assert.deepEqual([1,2,3,4,5,6,7].map(t => course.filter(u => u.topic === t).length), [4,6,6,5,4,9,4]);
   for (const paper of papers) {
     assert.deepEqual(paper.map(([points]) => points), [1.5, 1.5, 2.5, 4, 0.5]);
+    assert.match(paper[0][1], /\nNhóm (?:\| \[\d+;\d+\) ?){5}\nTần số /);
+    assert.deepEqual(paper.map(([, text]) => text.match(/^\d\)/gm)?.length ?? 0), [2, 3, 3, 2, 0]);
+    assert.deepEqual(paper[3][1].match(/^[abc]\)/gm), ['a)', 'b)', 'a)', 'b)', 'c)']);
+    assert.deepEqual(paper[3][2].match(/^\d[abc]\)/gm), ['1a)', '1b)', '2a)', '2b)', '2c)']);
     for (const [, question, solution] of paper) {
       assert.ok(question && solution && !prompts.has(question));
       prompts.add(question);

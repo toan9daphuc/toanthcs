@@ -49,7 +49,7 @@ if (grade === '9') {
     .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>');
   assert(html.includes('data-view="study"') && html.includes('id="study"'));
   writeFileSync(index, html);
-  for (const name of ['photos.mjs', 'view.mjs', 'review.mjs', 'topics.mjs', 'math.mjs']) {
+  for (const name of ['photos.mjs', 'view.mjs', 'review.mjs', 'topics.mjs', 'math.mjs', 'exam.mjs']) {
     cpSync('grade9/study/' + name, out + '/public/study/' + name);
   }
   cpSync('grade9/study.css', out + '/public/study.css');
@@ -65,7 +65,7 @@ if (grade === '9') {
   writeFileSync(teacher, review);
   // Keep the grade 9 entry points and lazy imports on the same release across edge caches.
   for (const file of [index, teacher, out + '/public/app.mjs', out + '/public/study/view.mjs']) {
-    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs)(?=['"])/g, '$1?v=math1'));
+    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs)(?=['"])/g, '$1?v=exam1'));
   }
   const headers = out + '/public/_headers';
   writeFileSync(headers, read(headers).replace("default-src 'self';", "default-src 'self'; img-src 'self' data:;"));
