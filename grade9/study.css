@@ -82,6 +82,7 @@
 .assignment-review select { min-width: 0; text-overflow: ellipsis; }
 .study-designer, .extra-papers > details { margin-bottom: 18px; overflow-wrap: anywhere; }
 .study-designer summary, .extra-papers summary { cursor: pointer; font-weight: 700; color: #164c76; }
+.source-pages img { display: block; width: min(100%, 850px); margin: 10px auto; }
 .study-designer fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
 .study-designer label, .study-designer .actions, .study-designer details { margin-block: 14px; }
 .study-designer input, .study-designer textarea { width: 100%; min-width: 0; }

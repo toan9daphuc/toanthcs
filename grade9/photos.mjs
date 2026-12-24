@@ -35,7 +35,7 @@ export async function suggest(ai, { image, maximum, prompt, rubric }) {
         { type: 'text', text: JSON.stringify({ de: prompt, huongDan: rubric, diemToiDa: maximum }) },
         { type: 'image_url', image_url: { url: image } }
       ] }
-    ], temperature: 0.1, max_tokens: 1500
+    ], temperature: 0.1, max_completion_tokens: 1500, chat_template_kwargs: { enable_thinking: false }
   });
   const text = response?.choices?.[0]?.message?.content ?? response?.response;
   const raw = text.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, '');

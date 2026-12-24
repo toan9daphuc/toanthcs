@@ -144,6 +144,15 @@ test('only the chosen teacher sees the draft and can release or revise a mark', 
     const draft = { action: 'save', title: 'Đề mới', tasks: [[10, '2+3', '']] };
     assert.equal((await imports('a', draft)).status, 403);
     assert.equal((await imports('c', { action: 'read', image: 'invalid' })).status, 400);
+    const read = () => imports('c', { action: 'read', image });
+    AI.run = async () => ({ choices: [{ finish_reason: 'length', message: { content: '' } }] });
+    assert.equal((await read()).status, 502);
+    AI.run = async (_, options) => {
+      assert.equal(options.chat_template_kwargs.enable_thinking, false);
+      assert.ok(options.max_completion_tokens > 0);
+      return { choices: [{ finish_reason: 'stop', message: { content: 'Câu I. Tính 2+3' } }] };
+    };
+    assert.equal((await (await read()).json()).text, 'Câu I. Tính 2+3');
     AI.run = async () => ({ response: 'Kết quả 5' });
     const solution = await (await imports('c', { action: 'solve', prompt: '2+3' })).json();
     assert.equal(solution.text, 'Kết quả 5');

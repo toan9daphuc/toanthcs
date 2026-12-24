@@ -55,7 +55,7 @@ export async function readSources(files, recognize, append) {
   let page = 0;
   const read = async file => {
     if (++page > 10) throw Error('Chỉ đọc tối đa 10 trang ảnh mỗi lần.');
-    append(await recognize(await compress(file), page));
+    append(await recognize(await compress(file, 2), page));
   };
   for (const file of files) {
     if (file.size > 15 * 1024 * 1024) throw Error('Mỗi tệp tối đa 15 MB.');

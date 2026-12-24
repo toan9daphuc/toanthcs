@@ -74,23 +74,61 @@ export function designer({ api, node, button, queued, status }) {
     let lastSplit = '';
     source.rows = 8;
     source.placeholder = 'Mỗi câu bắt đầu một dòng bằng Câu I, Câu II… hoặc Bài 1, Bài 2…';
+    const failed = new Map();
+    const originals = node('div', '', 'source-pages');
+    const marker = page => '[Chưa đọc được trang ' + page + ']';
+    const recognize = async (image, page) => {
+      if (!originals.children[page - 1]) {
+        const panel = node('details');
+        const preview = node('img');
+        preview.src = image;
+        preview.alt = 'Trang đề ' + page;
+        panel.append(node('summary', 'Đối chiếu ảnh trang ' + page), preview);
+        originals.append(panel);
+      }
+      notice.textContent = 'AI đang đọc trang ' + page + '…';
+      try {
+        const { text } = await request({ action: 'read', image });
+        failed.delete(page);
+        return text;
+      } catch (error) {
+        failed.set(page, { image, message: error.message });
+        return marker(page);
+      }
+    };
+    function report() {
+      retry.hidden = !failed.size;
+      notice.textContent = failed.size ? 'Chưa đọc được trang ' + [...failed.keys()].join(', ') +
+        '. ' + failed.values().next().value.message + ' Có thể thử lại hoặc thay dòng đánh dấu bằng nội dung trang.' :
+        'Đã đọc tệp. Hãy đối chiếu số câu, dấu căn, phân số và hình với bản gốc trước khi tách câu.';
+    }
+    const retry = action('Đọc lại các trang lỗi', async () => {
+      for (const [page, { image }] of [...failed]) {
+        if (!source.value.includes(marker(page))) { failed.delete(page); continue; }
+        const text = await recognize(image, page);
+        source.value = source.value.replace(marker(page), () => text);
+        changed();
+      }
+      report();
+    });
+    retry.hidden = true;
     const read = action('Đọc tệp nguồn', async () => {
       if (source.value && !confirm('Thay văn bản nguồn hiện tại bằng nội dung tệp đã chọn?')) return;
       if (!files.files.length) throw Error('Hãy chọn tệp đề trước.');
       const pages = [];
+      originals.replaceChildren();
+      failed.clear();
+      retry.hidden = true;
       notice.textContent = 'Đang đọc tệp…';
       try {
-        await readSources([...files.files], async (image, page) => {
-          notice.textContent = 'AI đang đọc trang ' + page + '…';
-          return (await request({ action: 'read', image })).text;
-        }, text => {
+        await readSources([...files.files], recognize, text => {
           pages.push(text);
           source.value = pages.join('\n').trim();
           if (!title.value) title.value = files.files[0].name.replace(/\.[^.]+$/, '').slice(0,150);
           changed();
         });
-        notice.textContent = 'Kiểm tra dữ kiện, bảng và hình trước khi tách câu.';
-      } catch (err) { notice.textContent = 'Chưa đọc xong. Kiểm tra các trang đã nhận.'; throw err; }
+        report();
+      } catch (err) { retry.hidden = !failed.size; notice.textContent = 'Chưa đọc xong. Kiểm tra các trang đã nhận.'; throw err; }
     });
     const rows = node('div');
     const total = node('strong');
@@ -148,6 +186,9 @@ export function designer({ api, node, button, queued, status }) {
       rows.append(item);
     }
     const split = button('Tách câu từ văn bản', () => {
+      if ([...failed.keys()].some(page => source.value.includes(marker(page)))) {
+        return status('Đọc lại hoặc bổ sung trang bị thiếu trước khi tách câu.', 'error');
+      }
       if (!source.value.trim()) return status('Hãy đọc tệp hoặc dán văn bản đề.', 'error');
       const parts = splitQuestions(source.value);
       if (parts.length > 20) return status('Mỗi đề tối đa 20 câu. Hãy chia nhỏ văn bản.', 'error');
@@ -190,7 +231,8 @@ export function designer({ api, node, button, queued, status }) {
     input.open = !paper.id;
     input.append(node('summary', 'Tệp và văn bản nguồn'),
       node('p', 'PDF, DOCX, TXT, JPG, PNG, WebP · 15 MB mỗi tệp, tối đa 10 trang ảnh. Với Word có hình, hãy xuất PDF. Ảnh trang đề và câu cần giải được gửi tới Cloudflare Workers AI. Không tải thông tin cá nhân.'),
-      label('Chọn tệp theo thứ tự trang', files), read, label('Văn bản nguồn · chỉ các câu đã tách được lưu', source), split);
+      label('Chọn tệp theo thứ tự trang', files), read, retry, originals,
+      label('Văn bản nguồn · chỉ các câu đã tách được lưu', source), split);
     editor.replaceChildren(label('Tên đề', title), input, rows, total, actions, check, approve);
     editor.oninput = event => { if (event.target !== files) changed(); };
     if (paper.tasks) {

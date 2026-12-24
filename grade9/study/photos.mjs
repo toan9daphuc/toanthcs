@@ -1,6 +1,6 @@
 import { paragraph, typeset } from './math.mjs';
 import { content as examContent, questionName } from './exam.mjs';
-export async function compress(file) {
+export async function compress(file, maxScale = 1) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) {
     throw Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 15 MB.');
   }
@@ -9,7 +9,7 @@ export async function compress(file) {
   try {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
-    let scale = Math.min(1, 2048 / Math.max(source.width, source.height));
+    let scale = Math.min(maxScale, 2048 / Math.max(source.width, source.height));
     for (let attempt = 0; attempt < 5; attempt++, scale *= 0.8) {
       canvas.width = Math.round(source.width * scale);
       canvas.height = Math.round(source.height * scale);
