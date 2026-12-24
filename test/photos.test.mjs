@@ -4,6 +4,14 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker, { suggest, validImage } from '../grade9/photos.mjs';
+import { splitQuestions } from '../grade9/study/source.mjs';
+
+test('import preserves headings, decimal marks and subparts', () => {
+  const rows = splitQuestions('Đề mẫu\nCâu I (1,5 điểm)\n1) A\n2) B\nCâu II (8,5 điểm)\nC');
+  assert.deepEqual(rows.map(([n]) => n), [1.5, 8.5]);
+  assert.match(rows[0][1], /2\) B/);
+  assert.equal(splitQuestions('Bài 1. A\nBài 2. B\nBài 3. C').reduce((s,[n]) => s+n,0), 10);
+});
 
 const image = 'data:image/jpeg;base64,' +
   Buffer.from('ffd8ffc0000b080040004001011100ffda0008010100003f0001ffd9', 'hex').toString('base64');
@@ -22,7 +30,7 @@ test('photo validation and untrusted AI scores', async () => {
 test('only the chosen teacher sees the draft and can release or revise a mark', async t => {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
-  for (const name of ['schema', 'photos', 'assignments', 'study']) sql.exec(readFileSync('grade9/' + name + '.sql', 'utf8'));
+  for (const name of ['schema', 'photos', 'assignments', 'study', 'imports']) sql.exec(readFileSync('grade9/' + name + '.sql', 'utf8'));
   for (const id of ['a','b','c','d']) {
     const student = id < 'c';
     if (student) sql.prepare("INSERT INTO students VALUES (?, ?, 'An', '9', '', '', 1)").run(id, id.repeat(3));
@@ -131,4 +139,41 @@ test('only the chosen teacher sees the draft and can release or revise a mark', 
   assert.deepEqual([received.maximum, received.prompt, received.rubric], lesson.tasks[5].slice(0, 3));
   assert.equal(received.maximum, 3);
   assert.equal((await call('a', { ...entry, unit: 5, question: 7 })).status, 400);
+  await t.test('private import, AI, explicit publication, scoring and withdrawal', async () => {
+    const imports = (user, data) => call(user, data, '', user >= 'c', 'study/imports');
+    const draft = { action: 'save', title: 'Đề mới', tasks: [[10, '2+3', '']] };
+    assert.equal((await imports('a', draft)).status, 403);
+    assert.equal((await imports('c', { action: 'read', image: 'invalid' })).status, 400);
+    AI.run = async () => ({ response: 'Kết quả 5' });
+    const solution = await (await imports('c', { action: 'solve', prompt: '2+3' })).json();
+    assert.equal(solution.text, 'Kết quả 5');
+    const { id } = await (await imports('c', draft)).json();
+    const edit = (action, revision, extra) => imports('c', { id, revision, action, ...extra });
+    assert.equal((await imports('d', { id, action:'open' })).status, 404);
+    const recipient = { student: 'a', username: 'aaa' };
+    assert.equal((await edit('publish', 1, recipient)).status, 409);
+    assert.equal((await edit('approve', 1)).status, 400);
+    draft.tasks[0][2] = solution.text;
+    assert.equal((await edit('save', 1, draft)).status, 200);
+    assert.equal((await edit('approve', 1)).status, 409);
+    assert.equal((await edit('approve', 2)).status, 200);
+    assert.equal((await edit('save', 3, draft)).status, 409);
+    assert.deepEqual(await (await imports('a')).json(), []);
+    assert.equal((await edit('publish', 3, recipient)).status, 200);
+    const [paper] = await (await imports('a')).json();
+    assert.deepEqual(paper.tasks, [[10,'2+3']]);
+    assert.deepEqual(await (await imports('b')).json(), []);
+    const submit = { ...entry, unit: paper.number, revision: paper.revision };
+    assert.equal((await call('b', submit)).status, 403);
+    const photo = await (await call('a', submit)).json();
+    await Promise.all(background);
+    assert.equal((await (await call('c', null, '?id='+photo.id)).json()).rubric, solution.text);
+    const result = await (await call('a', null, '?id='+photo.id)).json();
+    assert.equal(result.prompt, '2+3');
+    assert.equal(result.rubric, undefined);
+    assert.equal((await edit('withdraw', 3)).status, 200);
+    assert.equal((await edit('approve', 4)).status, 200);
+    assert.deepEqual(await (await imports('a')).json(), []);
+    assert.equal((await call('a', submit)).status, 403);
+  });
 });

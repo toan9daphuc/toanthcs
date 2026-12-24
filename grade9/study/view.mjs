@@ -20,6 +20,7 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
   const resume = button('Học tiếp', () => render(nextUnit(rows, units)), 'primary');
   const refresh = button('Cập nhật bài được giao');
   async function updateAssignments() {
+    await loadImports();
     const latest = await api('study/assignments');
     if (!host.contains(refresh) || JSON.stringify(latest) === JSON.stringify(units)) return;
     units = latest;
@@ -47,7 +48,37 @@ export function mount(host, { api, node, button, queued, status }, rows, lessons
   history.append(node('summary', 'Ảnh đã nộp và nhận xét của giáo viên'), list);
   const tools = { api, node, button, queued, status };
   history.ontoggle = () => { if (history.open) inbox(list, tools, false); };
-  host.replaceChildren(header, history, filter.label, choose, grid);
+  const extra = node('div', '', 'extra-papers');
+  host.replaceChildren(header, extra, history, filter.label, choose, grid);
+  let lastImports;
+  let importRequest = 0;
+  async function loadImports() {
+    const pending = ++importRequest;
+    const papers = await api('study/imports');
+    if (pending !== importRequest || !host.contains(extra) || JSON.stringify(papers) === lastImports) return;
+    lastImports = JSON.stringify(papers);
+    extra.replaceChildren();
+    for (const paper of papers) {
+      const panel = node('details', '', 'panel');
+      panel.append(node('summary', 'Đề giáo viên giao · ' + paper.title + ' · ' + paper.teachers[0].name));
+      const upload = photoForm(tools, paper.number - 1, paper, () => {
+        if (history.open) inbox(list, tools, false);
+      });
+      paper.tasks.forEach(([points, prompt], index) => {
+        panel.append(node('h3', 'Bài ' + (index + 1) + ' · ' + points + ' điểm'), content(prompt),
+          button('Nộp ảnh bài ' + (index + 1), () => {
+            const choice = upload.querySelector('select');
+            choice.selectedIndex = index;
+            choice.onchange();
+            upload.open = true;
+            choice.focus();
+          }));
+      });
+      panel.append(upload);
+      extra.append(panel);
+    }
+  }
+  loadImports().catch(error => { extra.textContent = error.message; });
 
   function details(title, text) {
     const block = node('details');

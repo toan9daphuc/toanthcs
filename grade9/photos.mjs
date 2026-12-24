@@ -1,6 +1,7 @@
 import { createWorker } from '../src/worker.mjs';
 import { assignments, allowed, course } from './assignments.mjs';
 import { units } from './study/plan.mjs';
+import { assignedImport, imports } from './imports.mjs';
 
 export function validImage(value) {
   if (typeof value !== 'string' || value.length > 880000 || !value.startsWith('data:image/jpeg;base64,')) return false;
@@ -69,6 +70,7 @@ async function photos({ db, session, teacher, method, data, params, ai, ctx, fai
   const id = method === 'GET' ? params.get('id') : data.id;
   if (method === 'GET') {
     const columns = `p.id, p.unit, p.question, p.maximum, p.created, p.reviewed, p.score, p.feedback,
+      p.imported_title, p.teacher_id,
       t.name AS teacher_name` + (teacher ? ', s.name, s.class_name, p.ai_state, p.revision' : '');
     const from = ' FROM study_photos p JOIN teachers t ON t.id = p.teacher_id JOIN students s ON s.id = p.student_id ';
     if (id) {
@@ -76,15 +78,16 @@ async function photos({ db, session, teacher, method, data, params, ai, ctx, fai
       const item = await db.prepare('SELECT ' + columns + ', p.image, p.prompt' + privateFields + from +
         'WHERE ' + filter + ' AND p.id = ?').bind(owner, id).first();
       if (!item) fail(404, 'Không tìm thấy bài nộp.');
-      if (!teacher && !await allowed(db, owner, item.unit)) item.prompt = 'Đề hiện không được giao.';
-      return json({ ...item, title: units[item.unit - 1].title });
+      if (!teacher && !(item.unit < 0 ? await assignedImport(db, owner, item.unit, item.teacher_id) :
+        await allowed(db, owner, item.unit))) item.prompt = 'Đề hiện không được giao.';
+      return json({ ...item, title: item.imported_title ?? units[item.unit - 1]?.title });
     }
     const page = Number(params.get('page') || 0);
     if (!Number.isSafeInteger(page) || page < 0 || page > 100000) fail(400, 'Trang không hợp lệ.');
     const pending = teacher && params.has('pending') ? ' AND p.reviewed IS NULL' : '';
     const rows = await db.prepare('SELECT ' + columns + from + 'WHERE ' + filter + pending +
       ' ORDER BY p.created DESC, p.id DESC LIMIT 21 OFFSET ?').bind(owner, page * 20).all();
-    return json(rows.results.map(row => ({ ...row, title: units[row.unit - 1].title })));
+    return json(rows.results.map(row => ({ ...row, title: row.imported_title ?? units[row.unit - 1]?.title })));
   }
 
   if (teacher) {
@@ -111,20 +114,27 @@ async function photos({ db, session, teacher, method, data, params, ai, ctx, fai
   }
 
   const { unit, question, image } = data;
-  const lesson = course[unit - 1];
-  if (!Number.isInteger(unit) || !lesson || !Number.isInteger(question) || question < 1) fail(400, 'Chọn lại buổi và bài.');
-  const task = lesson.tasks[question - 1];
+  if (!Number.isSafeInteger(unit) || !Number.isInteger(question) || question < 1) fail(400, 'Chọn lại buổi và bài.');
+  const target = field(data, 'teacher', 1, 64);
+  let tasks = course[unit - 1]?.tasks;
+  let importedTitle = null;
+  if (unit < 0) {
+    const paper = await assignedImport(db, owner, unit, target);
+    if (!paper || paper.revision !== data.revision) fail(403, 'Đề đã thay đổi hoặc đã thu hồi.');
+    tasks = JSON.parse(paper.tasks);
+    importedTitle = paper.title;
+  }
+  const task = tasks?.[question - 1];
   if (!task || !validImage(image)) fail(400, 'Kiểm tra lại bài và ảnh chụp.');
   const [maximum, prompt, rubric] = task;
-  const target = field(data, 'teacher', 1, 64);
-  if (!await allowed(db, owner, unit, target)) fail(403, 'Giáo viên chưa giao bài này cho em.');
+  if (unit > 0 && !await allowed(db, owner, unit, target)) fail(403, 'Giáo viên chưa giao bài này cho em.');
   await limit(db, 'photo:' + owner, 15, 3600);
   const key = crypto.randomUUID();
-  await db.prepare(`INSERT INTO study_photos (id, student_id, teacher_id, unit, question, image, maximum, prompt, rubric)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(key, owner, target, unit, question, image, maximum, prompt, rubric).run();
+  await db.prepare(`INSERT INTO study_photos (id, student_id, teacher_id, unit, question, image, maximum, prompt, rubric, imported_title)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(key, owner, target, unit, question, image, maximum, prompt, rubric, importedTitle).run();
   ctx.waitUntil(grade(db, ai, { id: key, image, maximum, prompt, rubric })
     .catch(() => console.error('Photo review unavailable')));
   return json({ id: key }, 201);
 }
 
-export default createWorker({ photos, assignments, allowed });
+export default createWorker({ photos, assignments, allowed, imports: args => imports(args, validImage) });

@@ -1,6 +1,6 @@
 import { paragraph, typeset } from './math.mjs';
 import { content as examContent, questionName } from './exam.mjs';
-async function compress(file) {
+export async function compress(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) {
     throw Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 15 MB.');
   }
@@ -79,7 +79,7 @@ export function photoForm({ node, api }, i, unit, onSent) {
     for (const control of form.elements) control.disabled = true;
     message.textContent = 'Đang gửi bài…';
     try {
-      await api('study/photos', { unit: i + 1, question: Number(question.value), teacher: teacher.value, image: preview.src });
+      await api('study/photos', { unit: unit.number ?? i + 1, revision: unit.revision, question: Number(question.value), teacher: teacher.value, image: preview.src });
       file.value = '';
       preview.hidden = true;
       preview.removeAttribute('src');

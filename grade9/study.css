@@ -80,6 +80,14 @@
 .assignment-review .photo-row { margin-bottom: 12px; }
 .assignment-review { overflow-wrap: anywhere; }
 .assignment-review select { min-width: 0; text-overflow: ellipsis; }
+.study-designer, .extra-papers > details { margin-bottom: 18px; overflow-wrap: anywhere; }
+.study-designer summary, .extra-papers summary { cursor: pointer; font-weight: 700; color: #164c76; }
+.study-designer fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.study-designer label, .study-designer .actions, .study-designer details { margin-block: 14px; }
+.study-designer input, .study-designer textarea { width: 100%; min-width: 0; }
+.study-designer button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; margin: 4px 6px 4px 0; }
+.custom-question { margin: 16px 0; padding: 12px; background: #f4f7fc; border-left: 4px solid #96b6ed; }
+.custom-question input { max-width: 100px; }
 @media (max-width: 600px) {
   .assignment-review form { grid-template-columns: minmax(0, 1fr); }
 }

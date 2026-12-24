@@ -1,13 +1,14 @@
 import { paragraph } from './math.mjs';
 import { content, questionName, printPaper } from './exam.mjs';
 import { topicPicker } from './topics.mjs';
+import { designer } from './designer.mjs';
 
 const route = 'teacher/study/assignments';
 const studentLabel = s => s.name + ' · Lớp ' + s.class_name + ' · ' + s.username;
 
 export async function review(host, { node, api, button, queued, status }) {
   const root = node('div', '', 'assignment-review');
-  host.replaceChildren(root);
+  host.replaceChildren(designer({ node, api, button, queued, status }), root);
   root.append(node('h2', 'Duyệt đề tự học vào 10'),
     node('p', 'Xem đề và hướng dẫn chấm, sau đó duyệt từng buổi. Chỉ học sinh được giao mới mở được bài. Khi nội dung thay đổi, cần duyệt và giao lại.'));
   const picker = node('select');

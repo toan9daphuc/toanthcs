@@ -49,9 +49,14 @@ if (grade === '9') {
     .replace('</head>', '<link rel="stylesheet" href="/study.css">\n</head>');
   assert(html.includes('data-view="study"') && html.includes('id="study"'));
   writeFileSync(index, html);
-  for (const name of ['photos.mjs', 'view.mjs', 'review.mjs', 'topics.mjs', 'math.mjs', 'exam.mjs']) {
+  for (const name of ['photos.mjs', 'view.mjs', 'review.mjs', 'topics.mjs', 'math.mjs', 'exam.mjs', 'designer.mjs', 'source.mjs']) {
     cpSync('grade9/study/' + name, out + '/public/study/' + name);
   }
+  for (const name of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+    cpSync('node_modules/pdfjs-dist/build/' + name, out + '/public/study/' + name);
+  }
+  cpSync('node_modules/fflate/esm/browser.js', out + '/public/study/fflate.mjs');
+  for (const name of ['pdfjs-dist', 'fflate']) cpSync('node_modules/' + name + '/LICENSE', out + '/public/study/' + name + '-LICENSE.txt');
   cpSync('grade9/study.css', out + '/public/study.css');
   const teacher = out + '/public/teacher/index.html';
   const review = read(teacher)
@@ -64,12 +69,12 @@ if (grade === '9') {
   assert(review.includes('data-panel="photos-panel"') && review.includes('id="photos-panel"'));
   writeFileSync(teacher, review);
   // Keep the grade 9 entry points and lazy imports on the same release across edge caches.
-  for (const file of [index, teacher, out + '/public/app.mjs', out + '/public/study/view.mjs']) {
-    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs)(?=['"])/g, '$1?v=exam1'));
+  for (const file of [index, teacher, out + '/public/app.mjs', ...['view','designer','source'].map(name => out + '/public/study/' + name + '.mjs')]) {
+    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs)(?=['"])/g, '$1?v=import1'));
   }
   const headers = out + '/public/_headers';
   writeFileSync(headers, read(headers).replace("default-src 'self';", "default-src 'self'; img-src 'self' data:;"));
-  for (const name of ['photos.mjs', 'assignments.mjs', 'practice.mjs', 'study/plan.mjs', 'study/papers.mjs']) {
+  for (const name of ['photos.mjs', 'imports.mjs', 'assignments.mjs', 'practice.mjs', 'study/plan.mjs', 'study/papers.mjs']) {
     cpSync('grade9/' + name, out + '/grade9/' + name);
   }
 }
@@ -136,5 +141,8 @@ if (grade === '9') {
   const assignments = read('grade9/assignments.sql');
   db.exec(assignments);
   writeFileSync(out + '/migrations/0007_assignments.sql', assignments);
+  const imports = read('grade9/imports.sql');
+  db.exec(imports);
+  writeFileSync(out + '/migrations/0008_imports.sql', imports);
 }
 db.close();

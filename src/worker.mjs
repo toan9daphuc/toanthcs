@@ -407,8 +407,9 @@ async function api(request, env, path, ctx, study) {
   const expandedBody = /^\/api\/(?:exams\/(?:submit|draft)|lessons\/[\w-]+\/pause|teacher\/(?:lessons(?:\/preview)?|results\/attempts\/[^/]+))$/.test(path);
   const photoRoute = study && (path === '/api/study/photos' || path === '/api/teacher/study/photos');
   const assignmentRoute = study && (path === '/api/study/assignments' || path === '/api/teacher/study/assignments');
+  const importRoute = study?.imports && (path === '/api/study/imports' || path === '/api/teacher/study/imports');
   const data = method === 'POST' && !binaryUpload ? await body(request, false,
-    photoRoute && path === '/api/study/photos' ? 900000 : expandedBody ? 500000 : undefined) : {};
+    importRoute || (photoRoute && path === '/api/study/photos') ? 900000 : expandedBody ? 500000 : undefined) : {};
   // Keep a request on the primary so authorization reflects the latest account status.
   const db = env.DB.withSession('first-primary');
   if (path === '/api/login' && method === 'POST') return login(request, env, db, data, 'student');
@@ -426,10 +427,10 @@ async function api(request, env, path, ctx, study) {
   }
   const session = await currentSession(db, request);
   if (!session) fail(401, 'Vui lòng đăng nhập.');
-  if (photoRoute || assignmentRoute) {
+  if (photoRoute || assignmentRoute || importRoute) {
     const teacher = path.startsWith('/api/teacher/');
     if (session.role !== (teacher ? 'teacher' : 'student')) fail(403, 'Không có quyền xem bài.');
-    const route = photoRoute ? study.photos : study.assignments;
+    const route = importRoute ? study.imports : photoRoute ? study.photos : study.assignments;
     return route({ db, session, teacher, method, data, params: new URL(request.url).searchParams,
       ai: env.AI, ctx, fail, field, limit, json });
   }
