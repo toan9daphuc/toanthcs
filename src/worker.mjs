@@ -1,4 +1,4 @@
-import { documentRoutes } from './documents.mjs';
+import { documentRoutes, workersDocuments } from './documents.mjs';
 import { assessmentRoutes } from './assessment.mjs';
 import { syncExam } from './exam-bank.mjs';
 import { renderPaper } from './papers.mjs';
@@ -437,7 +437,8 @@ async function api(request, env, path, ctx, study) {
   if (path === '/api/session' && method === 'GET') return json({
     role: session.role, name: session.name, class_name: session.class_name,
     ...(session.teacher_id ? { teacher_id: session.teacher_id } : {}),
-    tutor_enabled: session.role === 'student' && tutorEnabled(env)
+    tutor_enabled: session.role === 'student' && tutorEnabled(env),
+    workers_documents: session.role === 'teacher' && workersDocuments(env)
   });
   const paper = path.match(/^\/api\/papers\/([a-z0-9-]{1,64})\/(exam|key|matrix)$/);
   if (paper && method === 'GET') {

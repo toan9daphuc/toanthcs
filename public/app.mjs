@@ -147,6 +147,9 @@ async function openWorkspace(value) {
     await admin.load();
   } else if (role === 'teacher') {
     el('teacher-name').textContent = 'Xin chào, ' + value.name;
+      el('document-provider').textContent = value.workers_documents
+        ? 'Cloudflare Workers AI đọc ảnh từng trang và soạn lời giải. PDF tối đa 10 trang.'
+        : 'Tệp được gửi tới Gemini để soạn và giải.';
     await Promise.all([loadManagedLessons(), classroom.load(), documents.load()]);
     restoreLessonDraft();
   } else {
@@ -535,7 +538,7 @@ const tools = { el, api, node, button, deleteButton, onSubmit, queued, status, r
 const lessonEditor = role === 'teacher' ? setupLessonEditor(tools) : null;
 const classroom = role === 'admin' ? null : setupClassroom(tools);
 const admin = role === 'admin' ? setupAdmin(tools) : null;
-const documents = role === 'teacher' ? setupDocuments({ ...tools, refreshExamBank: classroom.loadExamBank, openExamBank: async (id, stillCurrent) => {
+const documents = role === 'teacher' ? setupDocuments({ ...tools, workersEnabled: () => session?.workers_documents, refreshExamBank: classroom.loadExamBank, openExamBank: async (id, stillCurrent) => {
   await classroom.loadExamBank();
   if (!session || !stillCurrent()) return;
   const item = el('exam-records').querySelector(`[data-exam-id="${CSS.escape(id)}"]`);

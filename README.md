@@ -14,7 +14,7 @@ Nút hỏi miễn phí tra cứu bài mẫu của cả bốn lớp trên thiết
 
 [Toán 9](https://toan9.toanthayphuc.com) dùng chung mã giao diện và API, có Worker, cookie, tài khoản và D1 riêng. Chạy `pnpm dev:9` với Node 24 để thử trên máy. Lệnh `pnpm build:9` tạo bản chạy trong `.toan9/` từ `src/`, `public/` và `grade9/`. Cấu trúc ban đầu trong `grade9/schema.sql` lấy từ SQLite sau migration 0016, không có dữ liệu lớp 7. Khi thay đổi cấu trúc hoặc nội dung đã phát hành, thêm migration mới cho Toán 9 trong bước build.
 
-Chạy `pnpm build:9`, sau đó `pnpm exec wrangler d1 migrations apply DB --remote -c wrangler.9.jsonc` và `pnpm deploy:9`. Dùng `-c wrangler.9.jsonc` khi đặt secret cho Toán 9. Hỏi đáp dùng Workers AI khi chưa có `OPENAI_API_KEY`. Soạn từ tài liệu cần `GEMINI_API_KEY` riêng.
+Chạy `pnpm build:9`, sau đó `pnpm exec wrangler d1 migrations apply DB --remote -c wrangler.9.jsonc` và `pnpm deploy:9`. Dùng `-c wrangler.9.jsonc` khi đặt secret cho Toán 9. Hỏi đáp dùng Workers AI khi chưa có `OPENAI_API_KEY`. Khi chưa đặt `GEMINI_API_KEY`, mục Soạn từ tài liệu của Toán 9 dùng Workers AI để đọc từng trang (PDF tối đa 10 trang) và soạn câu hỏi từ phần chữ nhận dạng được. Soạn bài giảng từ tệp vẫn cần Gemini.
 
 ## Bản Toán 7
 

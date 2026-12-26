@@ -70,7 +70,7 @@ if (grade === '9') {
   writeFileSync(teacher, review);
   // Keep the grade 9 entry points and lazy imports on the same release across edge caches.
   for (const file of [index, teacher, out + '/public/app.mjs', ...['view','designer','source','review'].map(name => out + '/public/study/' + name + '.mjs')]) {
-    writeFileSync(file, read(file).replace(/(app\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs|designer\.mjs)(?=['"])/g, '$1?v=import2'));
+    writeFileSync(file, read(file).replace(/(app\.mjs|documents\.mjs|study\.css|study\/view\.mjs|photos\.mjs|review\.mjs|designer\.mjs)(?=['"])/g, '$1?v=import3'));
   }
   const headers = out + '/public/_headers';
   writeFileSync(headers, read(headers).replace("default-src 'self';", "default-src 'self'; img-src 'self' data:;"));

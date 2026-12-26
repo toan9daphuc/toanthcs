@@ -35,12 +35,37 @@ test('Source lessons stay private until the teacher approves the reviewed versio
     }
   };
   const origin = 'https://example.test';
-  const call = (token, path, data, AI) => worker.fetch(new Request(origin + '/api/' + path, {
+  const call = (token, path, data, AI, overrides) => worker.fetch(new Request(origin + '/api/' + path, {
     method: data === undefined ? 'GET' : 'POST',
     headers: { cookie: 'toan7_session=' + token, origin, ...(data instanceof FormData ? {} :
       { 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' }) },
     body: typeof data === 'string' || data instanceof FormData ? data : JSON.stringify(data)
-  }), { DB: db, GEMINI_API_KEY: 'test', AI });
+  }), { DB: db, GEMINI_API_KEY: 'test', AI, ...overrides });
+  await t.test('Grade 9 without Gemini preserves the PDF and limits draft questions', async () => {
+    const env = { STUDY_2027: '1', GEMINI_API_KEY: undefined };
+    const upload = new FormData();
+    upload.append('file', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'test.pdf');
+    upload.append('transcript', 'Trang 1\nRút gọn căn 4');
+    const path = 'teacher/documents/generate?filename=test.pdf&kind=outline&count=1';
+    const question = { type: 'short', topic: 'Căn thức', prompt: 'Rút gọn căn 4', answer: '2', explanation: '2² = 4' };
+    let finish_reason = 'length';
+    const ai = { run: async (_, input) => {
+      assert.match(input.messages[1].content, /Rút gọn căn 4/);
+      const content = JSON.stringify({ questions: [question, question] });
+      return { choices: [{ finish_reason, message: { content } }] };
+    } };
+    assert.equal((await (await call(teacher, 'session', undefined, ai, env)).json()).workers_documents, true);
+    assert.equal((await call(student, path, upload, ai, env)).status, 403);
+    assert.equal((await call(teacher, path, upload, ai, env)).status, 502);
+    finish_reason = 'stop';
+    const response = await call(teacher, path, upload, ai, env);
+    const draft = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(draft));
+    assert.equal(draft.questions.length, 1);
+    assert.equal(draft.questions[0].approved, false);
+    assert.equal(draft.mime, 'application/pdf');
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM document_file_parts').get().n, 1);
+  });
   const source = 'Hai góc đối đỉnh bằng nhau.';
   const problem = n => ({ question: 'Tìm góc đối đỉnh với góc ' + n + '°.', hint: 'Nhớ tính chất hai góc đối đỉnh.', solution: 'Góc bằng $' + n + '^\\circ$.' });
   const result = { title: 'Góc đối đỉnh', topic: 'Hình học', essentials: source,

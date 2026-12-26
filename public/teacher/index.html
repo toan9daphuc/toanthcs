@@ -102,7 +102,7 @@
 <label>Loại tài liệu<select name="kind"><option value="exam">Đề thi</option><option value="outline">Đề cương</option></select></label>
 <label>Chọn tệp<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
 <label>Số câu tối đa<input name="count" type="number" min="1" max="30" value="20" required></label>
-<p class="muted">PDF, JPG hoặc PNG, tối đa 8 MB. Tệp được gửi tới Gemini để soạn và giải. Chọn đề không có thông tin cá nhân của học sinh.</p>
+<p class="muted">PDF, JPG hoặc PNG, tối đa 8 MB. <span id="document-provider"></span> Chọn đề không có thông tin cá nhân của học sinh.</p>
 <button type="submit" class="primary">Tải tệp và soạn bằng AI</button>
 </form>
 <section><h3>Tài liệu đã soạn</h3><ul id="document-records" class="record-list"></ul></section>

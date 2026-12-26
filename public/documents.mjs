@@ -2,7 +2,7 @@ import { showDrawing, validDrawingSet } from './drawings.mjs';
 
 const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 
-export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank, refreshExamBank, board }) {
+export function setupDocuments({ el, api, node, button, record, onSubmit, queued, status, openExamBank, refreshExamBank, board, workersEnabled }) {
   const base = 'teacher/documents';
   const form = el('document-question');
   const examForm = el('document-exam');
@@ -312,10 +312,26 @@ export function setupDocuments({ el, api, node, button, record, onSubmit, queued
     const current = generation;
     busy = true;
     updateControls();
-    status('Gemini đang đọc tài liệu và soạn lời giải. Quá trình này có thể mất khoảng một phút.', 'progress');
     try {
       const params = new URLSearchParams({ filename: file.name, kind, count });
-      const result = await api(base + '/generate?' + params, file.slice(0, file.size, mime));
+      const original = new File([file], file.name, { type: mime });
+      let body = original;
+      if (workersEnabled()) {
+        const { readSources } = await import('./study/source.mjs');
+        const pages = [];
+        await readSources([original], async (image, page) => {
+          if (current !== generation) throw Error('Phiên làm việc đã thay đổi.');
+          status('AI đang đọc trang ' + page + '…', 'progress');
+          const { text } = await api('teacher/study/imports', { action: 'read', image });
+          return 'Trang ' + page + '\n' + text;
+        }, text => pages.push(text));
+        if (current !== generation) return;
+        body = new FormData();
+        body.append('file', original);
+        body.append('transcript', pages.join('\n\n'));
+      }
+      status('AI đang soạn câu hỏi và lời giải…', 'progress');
+      const result = await api(base + '/generate?' + params, body);
       if (current !== generation) return;
       uploadForm.reset();
       setDraft(result);
